@@ -4,6 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StudyTest {
+    @Test fun oldReverseRowsRetainTheirReviewTime() {
+        val now = 1_800_000_000_000L
+        assertEquals(0L, Schedule().answeredAt())
+        var schedule = Schedule()
+        repeat(8) {
+            for (grade in Grade.entries) assertEquals(now, schedule.next(grade, now).answeredAt())
+            schedule = schedule.next(Grade.GOOD, now)
+        }
+    }
+
     val card = Card("a", "fr", "épave", "wreck", "L’épave est rouillée.")
     @Test fun cardDragFollowsTheFingerWithinTheMargins() {
         for (limit in listOf(10f, 18f)) {

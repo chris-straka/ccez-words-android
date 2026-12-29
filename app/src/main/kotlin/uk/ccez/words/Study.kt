@@ -139,6 +139,30 @@ class Study(app: Application) : AndroidViewModel(app) {
         if (sessions[mode] == null) make(mode)?.let { sessions[mode] = it }
     }
 
+    private var sending = false
+    private var queued = false
+    fun sync() {
+        if (sending) {
+            queued = true
+            return
+        }
+        sending = true
+        viewModelScope.launch {
+            try {
+                do {
+                    queued = false
+                    // The database is the outbox. A failed call is retried on
+                    // foreground, the next change or the next visible tick.
+                    val changed = withContext(Dispatchers.IO) { runCatching { store.sync() }.getOrDefault(false) }
+                    if (changed) {
+                        while (busy) kotlinx.coroutines.delay(100)
+                        refresh()
+                    }
+                } while (queued)
+            } finally { sending = false }
+        }
+    }
+
     fun refresh() {
         if (busy) return
         val ticket = ++revision
@@ -174,6 +198,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                     } else sessions[mode] = updated
                 }
                 tick()
+                if (other.isSuccess) sync()
             } catch (_: Exception) {
                 error = "Couldn’t load cards"
             } finally {
@@ -248,6 +273,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                         if (it.id == card.id) it.updated(back, result.after.schedule(back), result.after.reviewed, grade) else it
                     }
                     sessions[s.mode] = s.graded(result)
+                    if (card.local) sync()
                 } else sessions[s.mode] = s.step(right)
                 if (!s.correcting) {
                     val key = today()

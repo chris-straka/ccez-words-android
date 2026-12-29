@@ -85,6 +85,10 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
     }
 
+    private val mirror = CompanionSync(app, source)
+    @Volatile private var canSync = false
+    fun sync(): Boolean = canSync && linked() && mirror.exchange(this)
+
     var canAct = false
         private set
     var canAsk = false
@@ -218,6 +222,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         canLearn = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
+            canSync = c.extras.getBoolean("sync")
             canAct = c.extras.getBoolean("actions")
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")

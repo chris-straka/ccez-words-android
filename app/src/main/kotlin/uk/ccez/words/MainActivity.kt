@@ -1,5 +1,9 @@
 package uk.ccez.words
 
+import kotlinx.coroutines.launch
+
+import androidx.lifecycle.lifecycleScope
+
 import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -71,13 +75,16 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private var syncing: kotlinx.coroutines.Job? = null
     private var observer: android.database.ContentObserver? = null
     override fun onResume() {
         super.onResume()
+        syncing = lifecycleScope.launch { while (true) { delay(30_000); model.sync() } }
         observer = model.store.observe { model.refresh() }
         model.refresh()
     }
     override fun onPause() {
+        syncing?.cancel()
         observer?.let { contentResolver.unregisterContentObserver(it) }
         observer = null
         super.onPause()
