@@ -30,8 +30,11 @@ private fun promptStyle(length: Int): TextStyle {
         append(line)
         ranges.forEach { addStyle(SpanStyle(color = tint, fontWeight = FontWeight.Bold), it.first, it.last + 1) }
     }
-    BasicText(text, Modifier.fillMaxWidth(), style = if (prompt) promptStyle(line.length) else
-        TextStyle(color = Ink, fontSize = 23.sp, lineHeight = 30.sp))
+    BasicText(text, Modifier.fillMaxWidth(), style = when {
+        prompt -> promptStyle(line.length)
+        ranges.isEmpty() -> TextStyle(color = Ink, fontSize = 19.sp, lineHeight = 25.sp)
+        else -> TextStyle(color = Ink, fontSize = 23.sp, lineHeight = 30.sp)
+    })
 }
 
 @Composable internal fun Sentence(

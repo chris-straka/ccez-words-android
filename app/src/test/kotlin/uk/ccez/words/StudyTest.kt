@@ -198,6 +198,19 @@ class StudyTest {
         assertTrue(match("of which", "The park he lives near.").isEmpty())
     }
 
+    @Test fun translationSurvivesWhenTheGlossCannotBeHighlighted() {
+        val verb = Card("v", "fr", "partir", "to leave", "Il faut partir.", "We have to go.")
+        fun answer(card: Card) = card.reviewExample()?.reviewTranslation()
+        assertEquals(ReviewTranslation("We have to go.", emptyList()), answer(verb))
+        assertFalse(answer(verb)!!.canPrompt)
+        val aligned = answer(verb.copy(translation = "We have to leave."))!!
+        assertTrue(aligned.canPrompt)
+        assertEquals("leave", aligned.text.substring(aligned.focus.single()))
+        assertNull(answer(verb.copy(cue = "partir tôt")))
+        assertNull(answer(verb.copy(translation = " ")))
+        assertNull(answer(verb.copy(translation = verb.line)))
+    }
+
     @Test fun promptsKeepTheirOwnPhraseAndHighlightOnlyTheTarget() {
         val drop = Card("drop", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
         val file = drop.copy(id = "file", meaning = "to file", cue = "déposer plainte")

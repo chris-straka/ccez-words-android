@@ -130,6 +130,18 @@ internal fun Card.exampleCard(): Card? {
 internal fun Card.reviewExample(): Card? =
     exampleCard()?.takeIf { lang != target && it.focusRange() != null }
 
+// A sentence can be a useful translation even when it can't be a precise reverse prompt.
+internal data class ReviewTranslation(val text: String, val focus: List<IntRange>) {
+    val canPrompt get() = focus.isNotEmpty()
+}
+
+internal fun Card.reviewTranslation(): ReviewTranslation? {
+    if (translation.isBlank() || translation.trim().equals(line.trim(), ignoreCase = true)) return null
+    val ranges = if (target == "en") EnglishFocus.ranges(meaning, translation) else emptyList()
+    if (ranges.isEmpty() && translation.trim().equals(meaning.trim(), ignoreCase = true)) return null
+    return ReviewTranslation(translation, ranges)
+}
+
 // Prefer the saved inflection. Don't highlight a fragment of an unrelated word.
 internal fun Card.focusRange(): IntRange? {
     val continuous = lang == "zh" || lang == "ja" || lang == "th"

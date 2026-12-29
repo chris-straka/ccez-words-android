@@ -181,16 +181,13 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val color = s.mode.color
     val source = remember(card) { card.reviewExample() }
     val focus = remember(source) { source?.focusRange() }
-    val english = remember(source) {
-        if (source?.target == "en") EnglishFocus.ranges(source.meaning, source.translation) else emptyList()
-    }
+    val translation = remember(source) { source?.reviewTranslation() }
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
     val drag = remember { CardDrag() }
     BackHandler(s.correcting && !editing) { model.resume(s) }
     val ms = if (model.motion) 140 else 0
     val scroll = rememberScrollState()
-    LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
     val buzz = feedback()
     val fraction = animateFloatAsState(if (revealed) 1f else 0f, tween(ms), label = "reveal")
     // Keep the same space below both faces, even when there are no controls yet.
@@ -226,19 +223,22 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 buzz(Touch.SELECT)
                 model.reveal(s)
             } else Modifier)) {
-            // Anchor the prompt to the viewport, independent of the answer's height.
-            val inset = if (editing) 16.dp else (maxHeight * .34f).coerceIn(64.dp, 163.dp)
+            // Reserve room for both languages from the start, independent of reveal and image loading.
+            val wordSpacer = (maxHeight * .34f).coerceIn(64.dp, 163.dp) - 57.dp
+            val pictureHeight = (maxHeight * .34f).coerceIn(104.dp, 176.dp)
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 21.dp).padding(bottom = 18.dp)) {
                 if (!editing) {
                     Box(Modifier.align(Alignment.End).offset(x = 13.dp).padding(top = 9.dp).height(48.dp)) {
                         CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed)
                     }
-                    Spacer(Modifier.height(inset - 57.dp))
-                } else Spacer(Modifier.height(inset))
+                    if (card.contextLine().isEmpty()) {
+                        Spacer(Modifier.height(wordSpacer))
+                    }
+                } else Spacer(Modifier.height(16.dp))
                 when {
                     editing -> Heading(card.word, shortSize = 42)
                     source != null && !back -> Sentence(source, color, focus, prompt = true, selectable = revealed)
-                    source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = true)
+                    translation?.canPrompt == true -> EnglishSentence(translation.text, translation.focus, color, prompt = true)
                     else -> Heading(if (back) card.meaning else card.word, shortSize = 42)
                 }
                 if (editing) EditMeaning(card) { editing = false }
@@ -246,22 +246,28 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
                     if (revealed) {
                         Spacer(Modifier.height(10.dp))
-                        when {
-                            source != null && back -> Sentence(source, color, focus, large = true)
-                            source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = false)
-                            else -> {
-                                val size = if (back) 27 else 23
-                                Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
-                                    lineHeight = (size + 6).sp, fontWeight = Heavy)
+                        if (source != null && back) Sentence(source, color, focus, large = true)
+                        if (translation != null && (!back || !translation.canPrompt)) {
+                            if (back) Spacer(Modifier.height(7.dp))
+                            EnglishSentence(translation.text, translation.focus, color, prompt = false)
+                        }
+                        if (source == null || (!back && translation?.canPrompt != true)) {
+                            if (translation != null) Spacer(Modifier.height(5.dp))
+                            val size = when {
+                                back -> 27
+                                translation != null -> 18
+                                else -> 23
                             }
+                            Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                                lineHeight = (size + 6).sp, fontWeight = Heavy)
                         }
                         if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                        if (source == null) Example(card, color)
                         if (card.image != null) {
-                            Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
+                            Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = pictureHeight))
                         }
                     }
                     PictureStatus(card)
-                    if (revealed && source == null) Example(card, color)
                     if (revealed) Notes(card, color)
                 }
             }
