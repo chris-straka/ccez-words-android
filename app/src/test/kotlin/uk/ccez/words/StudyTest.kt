@@ -14,6 +14,23 @@ class StudyTest {
         }
     }
 
+    @Test fun wordsClockPreviewsMatchTheSavedGrade() {
+        val now = 1_800_000_000_001L
+        val first = Schedule()
+        assertEquals(listOf("2 min", "10 min", "16 days"), first.intervals(now).map(::intervalLabel))
+        for (s in listOf(first, first.next(Grade.GOOD, now), first.next(Grade.EASY, now))) {
+            val at = maxOf(now, s.due)
+            for (grade in Grade.entries) {
+                val next = s.next(grade, at)
+                assertEquals(s.intervals(at)[grade.ordinal], next.due - at)
+                assertTrue(next.fsrs.isNotEmpty())
+                assertEquals(at, next.answeredAt())
+            }
+        }
+        assertEquals(1000L, Schedule(86_401_000, 3, 4).answeredAt())
+        assertEquals("1 day", intervalLabel(86400000))
+    }
+
     val card = Card("a", "fr", "épave", "wreck", "L’épave est rouillée.")
     @Test fun cardDragFollowsTheFingerWithinTheMargins() {
         for (limit in listOf(10f, 18f)) {
@@ -112,13 +129,13 @@ class StudyTest {
     @Test fun gradingOneMeaningOrDirectionLeavesTheOthersAlone() {
         val second = card.copy(id = "b", meaning = "wrecked ship")
         val reviewed = card.updated(false, card.forward.next(Grade.AGAIN, 10), 10, Grade.AGAIN)
-        assertEquals(600_010, reviewed.forward.due)
+        assertEquals(120_010, reviewed.forward.due)
         assertEquals(Schedule(), reviewed.reverse)
         val back = reviewed.updated(true, reviewed.reverse.next(Grade.EASY, 10), 20, Grade.EASY)
         assertEquals(reviewed.forward, back.forward)
-        assertEquals(345_600_010, back.reverse.due)
-        assertEquals(10, back.reverse.good)
-        assertEquals(13, back.reverse.easy)
+        assertEquals(1_382_400_010, back.reverse.due)
+        assertEquals(22, back.reverse.good)
+        assertEquals(37, back.reverse.easy)
         assertEquals(listOf(back), listOf(back, second).libraryCards("", true))
         for (grade in listOf(Grade.GOOD, Grade.EASY)) {
             val done = back.updated(false, back.forward.next(grade, 600_010), 600_010, grade)
@@ -139,7 +156,7 @@ class StudyTest {
 
     @Test fun quizSchedulesAreIndependentAndRespectTheFullRound() {
         val all = questions.due("fr", emptyMap(), 100)
-        val times = all.associate { it.id to Schedule().next(if (it == all.first()) Grade.AGAIN else Grade.GOOD, 100) }
+        val times = all.associate { it.id to Schedule().nextQuiz(if (it == all.first()) Grade.AGAIN else Grade.GOOD, 100) }
         assertTrue(questions.due("fr", times, 600_099).isEmpty())
         assertEquals(listOf(all.first()), questions.due("fr", times, 600_100))
         assertEquals(10, questions.due("fr", times, 86_400_100).size)

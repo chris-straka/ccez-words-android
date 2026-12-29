@@ -6,8 +6,16 @@ import kotlin.math.ceil
 
 enum class Grade { AGAIN, GOOD, EASY }
 
-data class Schedule(val due: Long = 0, val good: Int = 1, val easy: Int = 4) {
-    fun next(grade: Grade, now: Long): Schedule {
+data class Schedule(val due: Long = 0, val good: Int = 1, val easy: Int = 4,
+                    val at: Long = 0, val fsrs: String = "", val legacyProvider: Boolean = false) {
+    fun next(grade: Grade, now: Long) = WordsClock.answer(this, grade, now)
+
+    fun intervals(now: Long) = if (legacyProvider)
+        listOf(600_000L, good * 86_400_000L, easy * 86_400_000L) else WordsClock.intervals(this, now)
+
+    // Grammar questions have their own local practice schedule.
+
+    fun nextQuiz(grade: Grade, now: Long): Schedule {
         val days = when (grade) {
             Grade.AGAIN -> return Schedule(now + 600_000)
             Grade.GOOD -> good

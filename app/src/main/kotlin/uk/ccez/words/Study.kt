@@ -93,7 +93,7 @@ class Study(app: Application) : AndroidViewModel(app) {
         sessions[s.mode] = s.copy(choice = choice)
         val correct = choice == q.answer
         val now = System.currentTimeMillis()
-        val next = (times[q.id] ?: Schedule()).next(if (correct) Grade.GOOD else Grade.AGAIN, now)
+        val next = (times[q.id] ?: Schedule()).nextQuiz(if (correct) Grade.GOOD else Grade.AGAIN, now)
         times[q.id] = next
         prefs.edit().putLong(q.id, next.due).putInt(q.id + ".days", next.good).apply()
         clock = now

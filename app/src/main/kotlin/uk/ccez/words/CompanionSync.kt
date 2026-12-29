@@ -12,12 +12,13 @@ import org.json.JSONObject
 // Existing reverse rows stored the next Good interval, not the answer time.
 // Good is ceil(days * 2.5), which uniquely identifies the preceding interval.
 internal fun Schedule.answeredAt(): Long {
+    if (at > 0 || fsrs.isNotEmpty()) return at
     val days = good * 2L / 5L
     return (due - if (days == 0L) 600_000 else days * 86_400_000L).coerceAtLeast(0)
 }
 
 private fun Card.record(): JSONObject {
-    fun Schedule.side(at: Long) = JSONObject().put("due", due).put("good", good).put("easy", easy).put("at", at)
+    fun Schedule.side(at: Long) = JSONObject().put("due", due).put("good", good).put("easy", easy).put("at", at).put("fsrs", fsrs)
     return JSONObject().put("id", id).put("lang", lang).put("target", target)
         .put("saved", saved).put("word", word).put("meaning", meaning).put("known", known)
         .put("line", line).put("translation", translation).put("form", form)
@@ -69,6 +70,8 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
                     val field = if (back) "backDue" else "due"
                     val update = ContentValues().apply {
                         put(field, side.getLong("due"))
+                        put(if (back) "backFsrs" else "fsrs", side.optString("fsrs"))
+                        if (back) put("backAt", at)
                         put(if (back) "backGood" else "good", side.getInt("good"))
                         put(if (back) "backEasy" else "easy", side.getInt("easy"))
                         if (!back) {

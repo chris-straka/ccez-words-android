@@ -284,6 +284,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
 
 @Composable private fun Grades(s: Session, schedule: Schedule, preview: Grade?) {
     val model = LocalStudy.current
+    val options = remember(schedule) { schedule.intervals(System.currentTimeMillis()) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Grade.entries.forEach { grade ->
             val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
@@ -291,8 +292,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
             val previous = preview == null && s.correcting && grade == s.last?.grade
             val label = if (pending) Night else grade.tint
             val icon = when (grade) { Grade.AGAIN -> Mark.AGAIN; Grade.GOOD -> Mark.CHECK; Grade.EASY -> Mark.EASY }
-            val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
-            val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
+            val interval = intervalLabel(options[grade.ordinal])
             val shape = RoundedCornerShape(20.dp)
             Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
                 .background(if (pending) grade.tint else grade.tint.copy(.12f))

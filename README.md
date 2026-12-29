@@ -14,7 +14,7 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, it uses the short meaning instead. Cards without a usable example use the word and meaning.
 
-Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse keeps its own schedule.
+The buttons show when the word will return. A new card starts with two minutes for Again, ten minutes for Good and sixteen days for Easy. Later intervals follow the shared FSRS schedule, including offline. Reverse keeps its own history. A correction replaces the previous grade.
 
 After revealing a card in **Today** or **Reverse**, swipe left for Again, right for Easy, or up or down for Good. The card follows your finger and the pending grade lights up. Lift to grade, or drag back until the highlight clears to cancel. Long answers scroll first. At the edge, start a new swipe in that direction for Good. The buttons also work.
 
@@ -46,7 +46,7 @@ Requesting suggestions or a picture can send the linked word, meaning, language 
 
 ## Build
 
-Use JDK 21, the Android SDK with Android 37.1 and the supplied Gradle wrapper.
+Use JDK 21, the Android SDK with Android 37.1 and the supplied Gradle wrapper. The Words scheduler also needs Rust, cargo-ndk, the Android NDK and the Rust Android targets for arm64, armv7, x86 and x86_64. The scheduler in this repository is also used by the service and companion. The native module contains no network client.
 
     ./gradlew assembleDebug testDebugUnitTest
 

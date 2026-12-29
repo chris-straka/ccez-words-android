@@ -10,8 +10,8 @@ android {
         applicationId = "uk.ccez.words"
         minSdk = 28
         targetSdk = 37
-        versionCode = 11
-        versionName = "0.3.2"
+        versionCode = 12
+        versionName = "0.3.3"
     }
     buildFeatures {
         compose = true
@@ -46,4 +46,28 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
+}
+
+// The same Words scheduler runs on the device and under the JVM test runner.
+val scheduler = rootProject.layout.projectDirectory.dir("scheduler")
+val nativeLibs = layout.buildDirectory.dir("wordsClock")
+val clockTarget = System.getenv("CARGO_TARGET_DIR")?.let { file(it) } ?: scheduler.dir("target").asFile
+val clockArgs = listOf("build", "--locked", "--lib", "--features", "jni")
+val clockAndroid = tasks.register<Exec>("clockAndroid") {
+    workingDir(scheduler)
+    inputs.files(scheduler.file("Cargo.lock"), scheduler.file("Cargo.toml"), scheduler.dir("src"))
+    outputs.dir(nativeLibs)
+    commandLine(listOf("cargo", "ndk", "-t", "arm64-v8a", "-t", "x86_64", "-t", "armeabi-v7a",
+        "-t", "x86", "--platform", "28", "-o", nativeLibs.get().asFile.absolutePath) + clockArgs + "--release")
+}
+android.sourceSets.getByName("main").jniLibs.directories.add(nativeLibs.get().asFile.absolutePath)
+android.packaging.jniLibs.excludes += "**/libccez_lexicon*.so"
+tasks.named("preBuild") { dependsOn(clockAndroid) }
+val clockHost = tasks.register<Exec>("clockHost") {
+    workingDir(scheduler)
+    commandLine(listOf("cargo") + clockArgs)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(clockHost)
+    systemProperty("java.library.path", clockTarget.resolve("debug").absolutePath)
 }
