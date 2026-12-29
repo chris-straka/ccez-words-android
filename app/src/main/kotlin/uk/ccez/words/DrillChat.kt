@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 @Composable internal fun WordChat(card: Card, open: Boolean, connected: Boolean, close: () -> Unit) {
     val lesson = remember(card) { card.chatLesson() }
     val opening = remember(card) { card.openers() }
-    Chat(card.word, lesson, open, close, Rose, subtitle = card.meaning, connected = connected) {
+    Chat(card.word, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected) {
         opening.forEach { Message(it) }
         if (opening.isEmpty()) card.reviewExample()?.let { example ->
             Message(listOf(example.line, example.translation).filter(String::isNotBlank).joinToString("\n"))
@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
     val text = remember(line, mine) {
         buildAnnotatedString {
             append(line)
-            if (!mine) Regex("“[^”]+”").findAll(line).forEach {
+            if (!mine) Regex("(?m)^[^\n]+?(?= → )|“[^”]+”").findAll(line).forEach {
                 addStyle(SpanStyle(fontWeight = Heavy), it.range.first, it.range.last + 1)
             }
         }
@@ -109,7 +109,9 @@ import kotlinx.coroutines.withContext
                     Box(Modifier.align(Alignment.CenterStart)) { Tool(Mark.BACK, "Back", act = close) }
                     Column(Modifier.padding(horizontal = 48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(title, color = Ink, fontSize = 20.sp, fontWeight = Heavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(subtitle.orEmpty(), color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (!subtitle.isNullOrBlank()) {
+                            Text(subtitle, color = Muted, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
                 HorizontalDivider(Modifier.padding(top = 8.dp), color = Ink.copy(.08f))

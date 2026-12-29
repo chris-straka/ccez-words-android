@@ -4,7 +4,6 @@ data class WordPair(val term: String, val meaning: String)
 data class ComparisonKey(val lang: String, val target: String, val word: String, val meaning: String, val form: String)
 data class ComparisonsForCard(
     val key: ComparisonKey, val trap: WordPair?, val sound: WordPair?,
-    val trapText: String? = null, val soundText: String? = null,
 )
 
 internal fun Card.comparisonKey() = ComparisonKey(lang, target, word.trim(), meaning.trim(), form.trim().ifBlank { word.trim() })
@@ -55,6 +54,10 @@ private object Comparisons {
         }
     }
 
+    fun soundLabel(card: Card): String = with(card) {
+        if (form.isBlank() || word.bare(lang) == form.bare(lang)) word else "$word ($form)"
+    }
+
     fun sound(card: Card): WordPair? {
         if (card.target != "en" || card.lang != "fr") return null
         // A conjugated form in the prompt can sound different from the headword.
@@ -67,18 +70,21 @@ private object Comparisons {
 internal fun Card.usageNote(): WordPair? = Comparisons.trap(this) ?: syncedNotes()?.trap
 internal fun Card.soundNote(): WordPair? = Comparisons.sound(this) ?: syncedNotes()?.sound
 
-// Keep exactly the same opening messages on screen and in follow-up context.
-// Older companions provide pairs without a prepared explanation.
+// The sound pair goes together. Give the false friend its own bubble
+// without repeating the saved sense when both comparisons are present.
 internal fun Card.openers(): List<String> = buildList {
-    val saved = syncedNotes()
-    usageNote()?.let { pair ->
-        val text = saved?.takeIf { it.trap == pair }?.trapText
-        add(text ?: "Here, “$word” means “$meaning”. To say “${pair.term}”, use “${pair.meaning}”.")
+    val trap = usageNote()
+    val sound = soundNote()
+    if (trap == null && sound == null) return@buildList
+    fun row(term: String, gloss: String): String {
+        val label = if (lang == "fr") term.replaceFirstChar { it.uppercaseChar() } else term
+        return "$label → $gloss"
     }
-    soundNote()?.let { pair ->
-        val text = saved?.takeIf { it.sound == pair }?.soundText
-        val example = reviewExample()
-        val spoken = example?.focusRange()?.let { example.line.substring(it) } ?: word
-        add(text ?: "“$spoken” sounds like “${pair.term}”, which means “${pair.meaning}”.")
+    val source = row(if (sound == null) word else Comparisons.soundLabel(this@openers), meaning)
+    if (sound != null) add(source + "\n" + row(sound.term, sound.meaning))
+    if (trap != null) {
+        // The false friend arrives in the opposite language direction.
+        val equivalent = row(trap.meaning, trap.term)
+        add(if (sound == null) "$source\n$equivalent" else equivalent)
     }
 }

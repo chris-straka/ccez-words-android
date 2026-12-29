@@ -175,7 +175,10 @@ internal fun Card.chatLesson() = buildString {
     appendLine("Vocabulary review, no multiple-choice question. Explain this saved sense in context.")
     appendLine("${language(lang)}: ${word.take(160)}")
     appendLine("${language(target)} meaning: ${meaning.take(560)}")
-    openers().forEachIndexed { i, line -> appendLine("Your opening message ${i + 1}: ${line.take(300)}") }
+    openers().forEachIndexed { i, line ->
+        val kind = if (i == 0 && soundNote() != null) "similar sound" else "false friend"
+        appendLine("Your opening message ${i + 1} ($kind): ${line.take(300)}")
+    }
     reviewExample()?.let {
         appendLine("Example: ${it.line.take(440)}")
         if (it.translation.isNotBlank()) appendLine("Translation: ${it.translation.take(440)}")
