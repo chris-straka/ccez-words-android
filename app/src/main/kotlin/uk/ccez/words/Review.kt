@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
@@ -70,6 +72,22 @@ internal enum class Swipe(val grade: Grade?) {
     LEFT(Grade.AGAIN), RIGHT(Grade.EASY), VERTICAL(Grade.GOOD), BACK(null)
 }
 
+private val Grade.tint get() = when (this) {
+    Grade.AGAIN -> Honey
+    Grade.GOOD -> Rose
+    Grade.EASY -> Mint
+}
+
+// Ease into the margins without moving the touch target or the grade buttons.
+internal fun dragDistance(distance: Float, limit: Float): Float =
+    limit * (distance / (abs(distance) + 2f * limit))
+
+private class CardDrag {
+    var offset by mutableStateOf(Offset.Zero)
+    var grade by mutableStateOf<Grade?>(null)
+    var settling: Job? = null
+}
+
 internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     if (!mode.scheduled) return null
     if (!revealed) return if (canGoBack && dx >= threshold && dx > abs(dy)) Swipe.BACK else null
@@ -82,13 +100,16 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
 }
 
 @Composable private fun Modifier.reviewSwipes(
-    s: Session, scroll: ScrollState, preview: (Grade?) -> Unit = {},
+    s: Session, scroll: ScrollState, drag: CardDrag? = null,
 ): Modifier {
     val model = LocalStudy.current
     val buzz = feedback()
+    val scope = rememberCoroutineScope()
     if (!s.mode.scheduled || model.busy) return this
     return pointerInput(s, scroll) {
         val threshold = 64.dp.toPx()
+        val side = 18.dp.toPx()
+        val vertical = 10.dp.toPx()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val canScrollUp = scroll.canScrollBackward
@@ -113,7 +134,18 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                     val action = s.swipe(delta.x, delta.y, threshold)?.takeIf {
                         horizontal == (it != Swipe.VERTICAL)
                     }
-                    preview(action?.grade)
+                    if (drag != null && change.pressed) {
+                        drag.grade = action?.grade
+                        if (model.motion) {
+                            drag.settling?.cancel()
+                            drag.settling = null
+                            drag.offset = when {
+                                !s.revealed && (!s.canGoBack || !horizontal || delta.x < 0) -> Offset.Zero
+                                horizontal -> Offset(dragDistance(delta.x, side), 0f)
+                                else -> Offset(0f, dragDistance(delta.y, vertical))
+                            }
+                        }
+                    }
                     if (!change.pressed) {
                         if (action == Swipe.BACK) {
                             buzz(Touch.TICK)
@@ -125,7 +157,19 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                         break
                     }
                 }
-            } finally { preview(null) }
+            } finally {
+                if (drag != null) {
+                    drag.grade = null
+                    val start = drag.offset
+                    if (start != Offset.Zero && drag.settling == null) {
+                        drag.settling = scope.launch {
+                            animate(1f, 0f, animationSpec = spring(dampingRatio = 1f, stiffness = 650f)) { value, _ ->
+                                drag.offset = start * value
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -138,7 +182,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<Grade?>(null) }
+    val drag = remember { CardDrag() }
     BackHandler(s.correcting && !editing) { model.resume(s) }
     val ms = if (model.motion) 140 else 0
     val scroll = rememberScrollState()
@@ -148,7 +192,16 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     // Keep the same space below both faces, even when there are no controls yet.
     val footerHeight = with(LocalDensity.current) { 26.dp + 48.sp.toDp().coerceAtLeast(48.dp) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(30.dp))
+        val shape = RoundedCornerShape(30.dp)
+        val preview = drag.grade
+        Column(Modifier.weight(1f).fillMaxWidth()
+            .then(if (!editing) Modifier.reviewSwipes(s, scroll, drag) else Modifier)
+            .graphicsLayer {
+                translationX = drag.offset.x
+                translationY = drag.offset.y
+            }
+            .clip(shape)
+            .then(if (preview != null) Modifier.border(1.5.dp, preview.tint.copy(.65f), shape) else Modifier)
             .background(Brush.verticalGradient(listOf(lerp(Panel, color, .055f), Panel)))
             .drawWithCache {
                 val span = minOf(size.width * .40f, size.height * .30f)
@@ -166,7 +219,6 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                     }
                 }
             }
-            .then(if (!editing) Modifier.reviewSwipes(s, scroll) { preview = it } else Modifier)
             .then(if (!revealed && !editing) Modifier.clickable(onClickLabel = "Reveal answer", role = Role.Button) {
                 buzz(Touch.SELECT)
                 model.reveal(s)
@@ -207,32 +259,35 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                     Action(if (s.index == s.rounds.lastIndex) "Finish" else "Next", fill = Raised) {
                         model.finish(s, false)
                     }
-                } else Grades(s, card.schedule(back), preview ?: s.last?.grade?.takeIf { s.correcting })
+                } else Grades(s, card.schedule(back), preview)
             }
         }
     }
 }
 
-@Composable private fun Grades(s: Session, schedule: Schedule, highlighted: Grade?) {
+@Composable private fun Grades(s: Session, schedule: Schedule, preview: Grade?) {
     val model = LocalStudy.current
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Grade.entries.forEach { grade ->
             val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
-            val tint = when (grade) { Grade.AGAIN -> Honey; Grade.GOOD -> Rose; Grade.EASY -> Mint }
+            val pending = grade == preview
+            val previous = preview == null && s.correcting && grade == s.last?.grade
+            val label = if (pending) Night else grade.tint
             val icon = when (grade) { Grade.AGAIN -> Mark.AGAIN; Grade.GOOD -> Mark.CHECK; Grade.EASY -> Mark.EASY }
             val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
             val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
             val shape = RoundedCornerShape(20.dp)
-            Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(tint.copy(.12f))
-                .then(if (grade == highlighted) Modifier.border(2.dp, tint, shape) else Modifier)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
+                .background(if (pending) grade.tint else grade.tint.copy(.12f))
+                .then(if (previous) Modifier.border(2.dp, grade.tint, shape) else Modifier)
                 .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
                     model.finish(s, grade != Grade.AGAIN, grade)
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Glyph(icon, tint, 17)
-                    Text(name, Modifier.padding(start = 4.dp), fontWeight = Heavy, fontSize = 16.sp, color = tint)
+                    Glyph(icon, label, 17)
+                    Text(name, Modifier.padding(start = 4.dp), fontWeight = Heavy, fontSize = 16.sp, color = label)
                 }
-                Text(interval, color = Muted, fontSize = 14.sp)
+                Text(interval, color = if (pending) Night else Muted, fontSize = 14.sp)
             }
         }
     }

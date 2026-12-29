@@ -5,6 +5,16 @@ import org.junit.Test
 
 class StudyTest {
     val card = Card("a", "fr", "épave", "wreck", "L’épave est rouillée.")
+    @Test fun cardDragFollowsTheFingerWithinTheMargins() {
+        for (limit in listOf(10f, 18f)) {
+            assertEquals(0f, dragDistance(0f, limit), 0f)
+            val short = dragDistance(24f, limit)
+            val long = dragDistance(640f, limit)
+            assertTrue(short > 0 && short < long && long < limit)
+            assertEquals(-long, dragDistance(-640f, limit), 0f)
+        }
+    }
+
     @Test fun swipesDependOnFaceAndMode() {
         val first = listOf(card).reviewSession(Mode.DAILY, 0)!!
         for (mode in listOf(Mode.DAILY, Mode.REVERSE)) {

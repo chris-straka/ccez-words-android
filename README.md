@@ -12,7 +12,7 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 **Today** goes through every due card. Tap the card to reveal the meaning, translation and any saved picture. Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse recall starts with the translation and keeps its own schedule.
 
-After revealing a card in **Today** or **Reverse**, swipe left for Again, right for Easy, or up or down for Good. Long answers scroll first. At the edge, start a new swipe in that direction for Good. The buttons also work.
+After revealing a card in **Today** or **Reverse**, swipe left for Again, right for Easy, or up or down for Good. The card follows your finger and the pending grade lights up. Lift to grade, or drag back until the highlight clears to cancel. Long answers scroll first. At the edge, start a new swipe in that direction for Good. The buttons also work.
 
 Before revealing the next card, swipe right to revisit the previous answer. Its grade is highlighted. Choose a new grade to replace it or press Back to keep it. This also works on the completion screen. Linked cards need a companion that supports grade corrections.
 
