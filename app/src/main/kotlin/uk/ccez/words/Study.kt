@@ -43,6 +43,35 @@ class Study(app: Application) : AndroidViewModel(app) {
     var clock by mutableLongStateOf(System.currentTimeMillis())
         private set
     private var revision = 0
+    var canLearn by mutableStateOf(false)
+        private set
+    var canAsk by mutableStateOf(false)
+        private set
+    private val times = mutableStateMapOf<String, Schedule>().apply {
+        questions.forEach { q ->
+            if (prefs.contains(q.id)) this[q.id] = Schedule(prefs.getLong(q.id, 0), prefs.getInt(q.id + ".days", 1))
+        }
+    }
+    fun answer(q: Question, correct: Boolean) {
+        val now = System.currentTimeMillis()
+        val next = (times[q.id] ?: Schedule()).next(if (correct) Grade.GOOD else Grade.AGAIN, now)
+        times[q.id] = next
+        prefs.edit().putLong(q.id, next.due).putInt(q.id + ".days", next.good).apply()
+        clock = now
+    }
+
+    fun nextReview(mode: Mode): String? {
+        val due = questions.filter { it.lang == lang && it.mode == mode }
+            .minOfOrNull { times[it.id]?.due ?: 0L } ?: return null
+        if (due <= clock) return null
+        val min = (due - clock + 59_999) / 60_000
+        return when {
+            min < 60 -> "In $min min"
+            min < 24 * 60 -> "In ${(min + 59) / 60} hr"
+            else -> "In ${(min + 1439) / 1440} d"
+        }
+    }
+
     val deck get() = cards.filter { it.lang == lang }
     val options get() = (cards.map { it.lang }.distinct() + languages + lang).distinct()
     private fun today() = "$lang-${LocalDate.now()}"
@@ -74,6 +103,8 @@ class Study(app: Application) : AndroidViewModel(app) {
                 val local = withContext(Dispatchers.IO) { store.loadLocal() }
                 val other = withContext(Dispatchers.IO) { runCatching { store.loadLinked() } }
                 if (revision != ticket) return@launch
+                canAsk = other.isSuccess && store.canAsk
+                canLearn = other.isSuccess && store.canLearn
                 if (other.isFailure) error = "Linked cards unavailable"
                 cards = (local + other.getOrDefault(emptyList())).sortedByDescending { it.saved }
                 if (!prefs.contains("language") && cards.isNotEmpty()) {
@@ -98,12 +129,12 @@ class Study(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun available(mode: Mode): Int = if (mode.exercise) questions.count { it.lang == lang && it.mode == mode }
+    fun available(mode: Mode): Int = if (mode.exercise) questions.due(lang, mode, times, clock).size
         else deck.eligible(mode, clock).size
 
     private fun make(mode: Mode): Session? {
         val rounds = if (mode.exercise) {
-            questions.filter { it.lang == lang && it.mode == mode }.shuffled().map {
+            questions.due(lang, mode, times, clock).shuffled().sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.map {
                 Round(it.card, it, listOf(it.answer, it.distractor).shuffled())
             }
         } else {
@@ -167,6 +198,9 @@ class Study(app: Application) : AndroidViewModel(app) {
                 if (daily?.done == true) daily = null
                 busy = false
                 refresh()
+            } catch (_: DeckStore.AlreadySaved) {
+                close()
+                error = "Already in your deck"
             } catch (_: Exception) {
                 error = "Couldn’t save this card"
             } finally { busy = false }

@@ -29,39 +29,47 @@ data class Card(
     fun updated(back: Boolean, schedule: Schedule, time: Long, grade: Grade) =
         if (back) copy(reverse = schedule)
         else copy(forward = schedule, reviewed = time, weak = grade == Grade.AGAIN)
-
-    val gap: Gap? by lazy {
-        val token = form.ifBlank { word }.trim()
-        if (line.isBlank() || token.isEmpty() || token.equals(line.trim(), true)) return@lazy null
-        val matches = Regex(Regex.escape(token), RegexOption.IGNORE_CASE).findAll(line).toList()
-        val match = matches.singleOrNull() ?: return@lazy null
-        val start = match.range.first
-        val end = match.range.last + 1
-        if (token.first().isLatin() && line.getOrNull(start - 1)?.isLetter() == true ||
-            token.last().isLatin() && line.getOrNull(end)?.isLetter() == true) return@lazy null
-        val blank = line.replaceRange(start, end, "____")
-        if (blank.none(Char::isLetterOrDigit)) null else Gap(blank, match.value)
-    }
 }
 
-private fun Char.isLatin() = Character.UnicodeScript.of(code) == Character.UnicodeScript.LATIN
-data class Gap(val prompt: String, val missing: String)
+// A second tap extends the selection, keeping punctuation between the words.
+internal val wordTokens = Regex("""[\p{L}\p{M}\p{N}]+(?:['’\-][\p{L}\p{M}\p{N}]+)*""")
+internal fun selectRange(start: IntRange?, tapped: IntRange): IntRange? = when {
+    start == null -> tapped
+    start == tapped -> null
+    tapped.first in start -> tapped
+    else -> minOf(start.first, tapped.first)..maxOf(start.last, tapped.last)
+}
 
 enum class Mode(val label: String) {
-    DAILY("Daily review"), REVERSE("Reverse recall"), GAP("Missing word"),
-    LISTEN("Listening"), WEAK("Weak words"), FRIENDS("False friends"), GRAMMAR("Grammar");
+    DAILY("Daily review"), REVERSE("Reverse recall"),
+    WEAK("Weak words"), FRIENDS("False friends"), GRAMMAR("Grammar");
     val scheduled get() = this == DAILY || this == REVERSE
     val exercise get() = this == FRIENDS || this == GRAMMAR
 }
 
 data class Question(
     val lang: String, val mode: Mode, val prompt: String, val answer: String,
-    val distractor: String, val reason: String, val translation: String,
+    val distractor: String, val reason: String, val contrast: String, val translation: String,
+    val example: String = prompt.replace("____", answer),
 ) {
-    val card get() = Card("quiz:$lang:$prompt", lang, prompt, answer,
-        line = if (mode == Mode.GRAMMAR) prompt.replace("____", answer) else prompt,
-        translation = translation, hook = reason)
+    val id get() = "quiz:$lang:${mode.name}:$prompt"
+    val card get() = Card(id, lang, prompt, answer, line = example, translation = translation,
+        form = if (mode == Mode.GRAMMAR) answer else prompt.substringAfter(' '))
+
+    fun lesson(selected: String) = """
+        ${language(lang)} ${mode.label}
+        Prompt: $prompt
+        Learner chose: $selected
+        Best match: $answer. $reason
+        Other choice: $distractor. $contrast
+        Example: $example
+        English: $translation
+    """.trimIndent()
 }
+
+// Only quiz questions use this local schedule. Linked vocabulary grades stay independent.
+fun List<Question>.due(lang: String, mode: Mode, times: Map<String, Schedule>, now: Long) =
+    filter { it.lang == lang && it.mode == mode && (times[it.id]?.due ?: 0L) <= now }
 
 fun List<Card>.eligible(mode: Mode, now: Long): List<Card> = when (mode) {
     Mode.DAILY, Mode.REVERSE -> {
@@ -69,8 +77,6 @@ fun List<Card>.eligible(mode: Mode, now: Long): List<Card> = when (mode) {
         filter { it.schedule(back).due <= now }.sortedBy { it.schedule(back).due.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }
     }
     Mode.WEAK -> filter { it.weak }
-    Mode.GAP -> filter { it.gap != null }
-    Mode.LISTEN -> this
     else -> emptyList()
 }
 

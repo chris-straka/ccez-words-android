@@ -44,6 +44,8 @@ enum class Mark(val data: String) {
     GRID("M4 3H9V9H3V4Q3 3 4 3 M16 3H20Q21 3 21 4V9H15V3H16 M3 15H9V21H4Q3 21 3 20Z M15 15H21V20Q21 21 20 21H15Z"),
     BOOK("M3 4Q7 3 12 6Q17 3 21 4V20Q17 19 12 21Q7 19 3 20Z M12 6V21"),
     GEAR("M3 7H7 M11 7H21 M3 17H13 M17 17H21 M7 7a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M13 17a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"),
+    CHAT("M5 3H19Q21 3 21 5V15Q21 17 19 17H9L3 22V5Q3 3 5 3Z M7 8H17 M7 12H14"),
+    SEND("M3 3L22 12L3 21L6 12Z M6 12H15"),
     AUDIO("M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19"),
     REVERSE("M3 8H21L16 3 M21 16H3L8 21"),
     WRITE("M4 16L16 4Q18 2 20 4Q22 6 20 8L8 20L3 21Z M14 6L18 10"),
@@ -66,16 +68,13 @@ enum class Mark(val data: String) {
 val Mode.icon get() = when(this) {
     Mode.DAILY -> Mark.CARDS
     Mode.REVERSE -> Mark.REVERSE
-    Mode.GAP -> Mark.WRITE
-    Mode.LISTEN -> Mark.AUDIO
     Mode.WEAK -> Mark.FIRE
     Mode.FRIENDS -> Mark.COMPARE
     Mode.GRAMMAR -> Mark.GRAMMAR
 }
 val Mode.color get() = when(this) {
     Mode.REVERSE, Mode.FRIENDS -> Lilac
-    Mode.GRAMMAR, Mode.LISTEN -> Sky
-    Mode.GAP -> Mint
+    Mode.GRAMMAR -> Sky
     Mode.WEAK -> Honey
     else -> Rose
 }

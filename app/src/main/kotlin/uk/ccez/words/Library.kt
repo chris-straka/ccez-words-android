@@ -49,7 +49,7 @@ fun dueLabel(due: Long, now: Long): String {
             if (next == null) Action("Add a word", click = add)
             else Action("Practice", fill = Mint) { model.page = Page.PRACTICE }
         }
-        val options = listOf(Mode.REVERSE, Mode.FRIENDS, Mode.GRAMMAR, Mode.GAP).filter { model.available(it) > 0 }
+        val options = listOf(Mode.REVERSE, Mode.FRIENDS, Mode.GRAMMAR).filter { model.available(it) > 0 }
         if (options.isNotEmpty()) {
             Text("Quick practice", color = Muted, fontSize = 16.sp, fontWeight = Heavy)
             options.take(2).forEach { DrillRow(it, model.available(it)) }
@@ -68,9 +68,9 @@ fun dueLabel(due: Long, now: Long): String {
                 }
             }
         }
-        listOf(Mode.REVERSE, Mode.GAP, Mode.LISTEN, Mode.WEAK, Mode.FRIENDS, Mode.GRAMMAR).forEach { mode ->
+        listOf(Mode.REVERSE, Mode.WEAK, Mode.FRIENDS, Mode.GRAMMAR).forEach { mode ->
             val n = model.available(mode)
-            if (!mode.exercise || n > 0) DrillRow(mode, n)
+            if (!mode.exercise || n > 0 || model.nextReview(mode) != null) DrillRow(mode, n)
         }
     }
 }
@@ -80,10 +80,8 @@ fun dueLabel(due: Long, now: Long): String {
     val tint = if (n == 0) Muted else mode.color
     val subtitle = when (mode) {
         Mode.REVERSE -> if (n == 0) "Nothing due" else "$n due"
-        Mode.GAP -> "$n sentences"
-        Mode.LISTEN -> "$n words"
         Mode.WEAK -> if (n == 0) "No misses" else "$n marked Again"
-        else -> "$n questions"
+        else -> model.nextReview(mode) ?: "$n due"
     }
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel)
         .press(enabled = n > 0) { model.start(mode) }.padding(14.dp),
@@ -159,27 +157,32 @@ fun dueLabel(due: Long, now: Long): String {
     edit?.let { Editor(it) { edit = null } }
 }
 
-@Composable fun Editor(card: Card?, close: () -> Unit) {
+@Composable fun Editor(card: Card?, from: Card? = null, close: () -> Unit) {
     val model = LocalStudy.current
-    var word by rememberSaveable { mutableStateOf(card?.word.orEmpty()) }
+    var word by rememberSaveable { mutableStateOf((card ?: from)?.word.orEmpty()) }
     var meaning by rememberSaveable { mutableStateOf(card?.meaning.orEmpty()) }
-    var line by rememberSaveable { mutableStateOf(card?.line.orEmpty()) }
-    var translated by rememberSaveable { mutableStateOf(card?.translation.orEmpty()) }
+    var line by rememberSaveable { mutableStateOf((card ?: from)?.line.orEmpty()) }
+    var translated by rememberSaveable { mutableStateOf((card ?: from)?.translation.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    val ready = !model.busy && word.isNotBlank() && meaning.isNotBlank()
+    val linked = from != null && model.canLearn
+    val ready = !model.busy && word.isNotBlank() && meaning.isNotBlank() &&
+        (!linked || (word.length <= 160 && word.any(Char::isLetter) && line.isNotBlank()))
     val buzz = feedback()
     fun save() {
         if (ready) {
             val lang = model.lang
-            model.change({ save(lang, word, meaning, line, translated, card) }, close)
+            model.change({
+                if (linked) learn(lang, word, meaning, line, translated)
+                else save(lang, word, meaning, line, translated, card)
+            }, close)
         }
     }
     Dialog(onDismissRequest = close) {
         Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(26.dp)).verticalScroll(rememberScrollState())
             .padding(18.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (card == null) "Add a word" else "Edit card", color = Ink, fontSize = 23.sp,
+                Text(if (linked) "Add to learning" else if (card == null) "Add a word" else "Edit card", color = Ink, fontSize = 23.sp,
                     fontWeight = Heavy, modifier = Modifier.weight(1f))
                 if (card != null) Tool(Mark.DELETE, "Delete card") { confirm = true }
                 Tool(Mark.CROSS, "Close") { close() }
@@ -190,9 +193,9 @@ fun dueLabel(due: Long, now: Long): String {
                     keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Done else ImeAction.Next),
                     keyboardActions = KeyboardActions(onDone = { buzz(Touch.DONE); save() }))
             }
-            Field(language(model.lang), word, modifier = Modifier.focusRequester(first)) { word = it }
+            Field(language(model.lang), word, modifier = if (from == null) Modifier.focusRequester(first) else Modifier) { word = it }
             LaunchedEffect(Unit) { first.requestFocus() }
-            Field("English meaning", meaning) { meaning = it }
+            Field("English meaning", meaning, modifier = if (from != null) Modifier.focusRequester(first) else Modifier) { meaning = it }
             Field("Example", line) { line = it }
             Field("Example translation", translated, true) { translated = it }
             Spacer(Modifier.height(5.dp))

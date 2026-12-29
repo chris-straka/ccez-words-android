@@ -9,6 +9,13 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
+import android.os.Parcel
+import android.os.ResultReceiver
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 private const val SOURCE = "uk.ccez.words.source"
@@ -74,9 +81,69 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
     }
 
+    var canAsk = false
+        private set
+    var canLearn = false
+        private set
+
+    fun observe(onChange: () -> Unit): ContentObserver? {
+        if (!runCatching { linked() }.getOrDefault(false)) return null
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = onChange()
+        }
+        app.contentResolver.registerContentObserver(source, false, observer)
+        return observer
+    }
+
+    suspend fun ask(lesson: String, history: List<String>, question: String): String? {
+        if (!canAsk || !linked()) return null
+        val result = CompletableDeferred<String?>()
+        val callback = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                result.complete(resultData?.getString("answer")?.takeIf { it.isNotBlank() })
+            }
+        }
+        val args = Bundle().apply {
+            putString("lesson", lesson)
+            putStringArrayList("history", ArrayList(history.takeLast(8)))
+            // Send the framework receiver rather than the private subclass. The
+            // other process cannot load classes defined by this application.
+            val parcel = Parcel.obtain()
+            try {
+                callback.writeToParcel(parcel, 0)
+                parcel.setDataPosition(0)
+                putParcelable("reply", ResultReceiver.CREATOR.createFromParcel(parcel))
+            } finally {
+                parcel.recycle()
+            }
+        }
+        return app.contentResolver.acquireContentProviderClient(source)?.use { client ->
+            if (client.call("v1.ask", question, args)?.getBoolean("accepted") != true) return@use null
+            withTimeoutOrNull(50_000) { result.await() }
+        }
+    }
+
+    class AlreadySaved : Exception()
+
+    fun learn(language: String, term: String, meaning: String, line: String, translation: String) {
+        check(canLearn && linked())
+        val response = app.contentResolver.call(source, "v1.learn", term.trim(), Bundle().apply {
+            putString("lang", language)
+            putString("line", line)
+            putString("translation", translation)
+            putString("meaning", meaning)
+        })
+        if (response?.getBoolean("existing") == true) throw AlreadySaved()
+        check(response?.getBoolean("saved") == true)
+    }
+
     fun loadLinked(): List<Card> = buildList {
+        canAsk = false
+        canLearn = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source, null, null, null, null)).use { c ->
+            canAsk = c.extras.getBoolean("ask")
+            canLearn = c.extras.getBoolean("learn")
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             fun number(name: String) = time(name).toInt()

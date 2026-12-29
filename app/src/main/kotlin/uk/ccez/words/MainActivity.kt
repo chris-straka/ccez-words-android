@@ -70,7 +70,17 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    override fun onResume() { super.onResume(); model.refresh() }
+    private var observer: android.database.ContentObserver? = null
+    override fun onResume() {
+        super.onResume()
+        observer = model.store.observe { model.refresh() }
+        model.refresh()
+    }
+    override fun onPause() {
+        observer?.let { contentResolver.unregisterContentObserver(it) }
+        observer = null
+        super.onPause()
+    }
     override fun onStop() { pending = null; voice?.stop(); super.onStop() }
     override fun onDestroy() { voice?.shutdown(); voice = null; super.onDestroy() }
 }

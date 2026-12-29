@@ -28,13 +28,24 @@ class StudyTest {
         assertEquals(Schedule(), second.forward)
     }
 
-    @Test fun blanksNeverSplitLongerWordsOrGuessBetweenMatches() {
-        assertEquals(Gap("L’____ est rouillée.", "épave"), card.gap)
-        assertNull(card.copy(word = "pa", form = "pa").gap)
-        assertNull(card.copy(line = "épave, épave").gap)
-        assertNull(card.copy(line = "épave.").gap)
-        assertEquals("refondre", card.copy(line = "Il faut refondre le système.", form = "refondre").gap!!.missing)
-        assertEquals("本", card.copy(line = "本を読む", form = "本").gap!!.missing)
+    @Test fun selectAWordOrExtendItInEitherDirection() {
+        val text = "L’enfant traverse la rue."
+        val words = wordTokens.findAll(text).map { it.range }.toList()
+        assertEquals("L’enfant", text.substring(words.first()))
+        assertEquals("rue", text.substring(selectRange(null, words.last())!!))
+        assertEquals("la rue", text.substring(selectRange(words[2], words[3])!!))
+        assertEquals("la rue", text.substring(selectRange(words[3], words[2])!!))
+        assertNull(selectRange(words[1], words[1]))
+    }
+
+    @Test fun quizSchedulesAreIndependentAndRespectTheFullRound() {
+        val all = questions.due("fr", Mode.FRIENDS, emptyMap(), 100)
+        val times = all.associate { it.id to Schedule().next(if (it == all.first()) Grade.AGAIN else Grade.GOOD, 100) }
+        assertTrue(questions.due("fr", Mode.FRIENDS, times, 600_099).isEmpty())
+        assertEquals(listOf(all.first()), questions.due("fr", Mode.FRIENDS, times, 600_100))
+        assertEquals(10, questions.due("fr", Mode.FRIENDS, times, 86_400_100).size)
+        assertEquals(10, questions.due("de", Mode.FRIENDS, times, 101).size)
+        assertEquals(10, questions.due("fr", Mode.GRAMMAR, times, 101).size)
     }
 
     @Test fun searchIsMorePermissiveThanGrading() {
@@ -47,7 +58,11 @@ class StudyTest {
         assertEquals(40, questions.map { it.card.id }.distinct().size)
         for (q in questions) {
             assertNotEquals(q.answer.normalize(), q.distractor.normalize())
-            assertTrue(q.reason.isNotBlank() && q.translation.isNotBlank())
+            assertTrue(q.reason.isNotBlank() && q.contrast.isNotBlank())
+            assertTrue(q.translation.isNotBlank() && q.example.isNotBlank())
+            assertNotEquals(q.example, q.translation)
+            assertNotEquals(q.reason, q.contrast)
+            assertTrue(q.lesson(q.distractor).contains("Learner chose: " + q.distractor))
             if (q.mode == Mode.GRAMMAR) {
                 assertTrue(q.prompt.contains("____"))
                 assertFalse(q.card.line.contains("____"))
