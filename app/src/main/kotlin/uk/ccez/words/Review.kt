@@ -182,6 +182,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val source = remember(card) { card.reviewExample() }
     val focus = remember(source) { source?.focusRange() }
     val translation = remember(source) { source?.reviewTranslation() }
+    val answer = remember(card) { card.shortAnswer() }
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
     val drag = remember { CardDrag() }
@@ -235,7 +236,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                     editing -> Heading(card.word, shortSize = 42)
                     source != null && !back -> Sentence(source, color, focus, prompt = true, selectable = revealed)
                     translation?.canPrompt == true -> EnglishSentence(translation.text, translation.focus, color, prompt = true)
-                    else -> Heading(if (back) card.meaning else card.word, shortSize = 42)
+                    else -> Heading(if (back) answer else card.word, shortSize = 42)
                 }
                 if (editing) EditMeaning(card) { editing = false }
                 // Lay out the whole answer at its final size so the example never slides down.
@@ -254,7 +255,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                                 translation != null -> 18
                                 else -> 23
                             }
-                            Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                            Text(if (back) card.word else answer, color = color, fontSize = size.sp,
                                 lineHeight = (size + 6).sp, fontWeight = Heavy)
                         }
                         if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)

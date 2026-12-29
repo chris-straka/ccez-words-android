@@ -222,6 +222,24 @@ class StudyTest {
         assertNull(answer(verb.copy(translation = verb.line)))
     }
 
+    @Test fun englishParaphrasesCanUseTheSentenceWithoutShowingTheAnswer() {
+        val bank = Card("bank", "en", "bank", "shore", "We sat on the river bank.", "We sat on the shore.")
+        assertEquals(bank, bank.reviewExample())
+        assertTrue(bank.reviewExample()!!.reviewTranslation()!!.canPrompt)
+        assertNull(bank.copy(line = "The bank is the shore.").reviewExample())
+        assertNull(bank.copy(translation = bank.line).reviewExample())
+        assertNull(bank.copy(line = "We sat on the riverbank.").reviewExample())
+    }
+
+    @Test fun shortAnswersLeaveTheSavedMeaningAvailableForMatchingAndEditing() {
+        val card = Card("r", "fr", "remettre", "to hand in, to submit", "Je dois remettre le dossier.", "I must submit the file.")
+        assertEquals("to hand in", card.shortAnswer())
+        assertTrue(card.reviewTranslation()!!.canPrompt)
+        assertEquals("to hand in, to submit", card.meaning)
+        val local = card.copy(local = true, meaning = "Hello, how are you?")
+        assertEquals(local.meaning, local.shortAnswer())
+    }
+
     @Test fun promptsKeepTheirOwnPhraseAndHighlightOnlyTheTarget() {
         val drop = Card("drop", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
         val file = drop.copy(id = "file", meaning = "to file", cue = "déposer plainte")

@@ -128,8 +128,19 @@ internal fun Card.exampleCard(): Card? {
     }
 }
 
-internal fun Card.reviewExample(): Card? =
-    exampleCard()?.takeIf { lang != target && it.focusRange() != null }
+internal fun Card.reviewExample(): Card? {
+    val example = exampleCard()?.takeIf { it.focusRange() != null } ?: return null
+    // An English example can teach an English word through a paraphrase.
+    // Keep the short prompt when the sentence already contains the answer.
+    if (lang == target && target == "en" && EnglishFocus.ranges(meaning, example.line).isNotEmpty()) return null
+    return example
+}
+
+// Only linked examples use comma-separated labels for a single sense.
+// Keep the original answer for edits, matching, sync and free-form local cards.
+internal fun Card.shortAnswer(): String =
+    if (local || target != "en" || line.isBlank()) meaning
+    else meaning.substringBefore(',').trim().ifBlank { meaning }
 
 // A sentence can be a useful translation even when it can't be a precise reverse prompt.
 internal data class ReviewTranslation(val text: String, val focus: List<IntRange>) {
