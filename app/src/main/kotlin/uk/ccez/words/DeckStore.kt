@@ -252,11 +252,11 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         return image
     }
 
-    fun grade(card: Card, back: Boolean, grade: Grade): Card? {
-        val prev = card.schedule(back)
+    fun grade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?): LastGrade? {
+        val expected = replacing?.after ?: card
         val now = System.currentTimeMillis()
         if (card.local) {
-            val next = prev.next(grade, now)
+            val next = card.schedule(back).next(grade, now)
             val field = if (back) "backDue" else "due"
             val record = ContentValues().apply {
                 put(field, next.due)
@@ -267,19 +267,22 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                     put("reviewed", now)
                 }
             }
-            val updated = writableDatabase.update("cards", record, "id=? AND saved=? AND known=0 AND $field=?",
-                arrayOf(card.id, card.saved.toString(), prev.due.toString()))
-            return if (updated == 1) card.updated(back, next, now, grade) else null
+            val updated = writableDatabase.update("cards", record, "id=? AND saved=? AND answer=? AND known=0 AND $field=?",
+                arrayOf(card.id, card.saved.toString(), card.meaning, expected.schedule(back).due.toString()))
+            return if (updated == 1) LastGrade(grade, card.updated(back, next, now, grade)) else null
         }
         check(linked())
-        val response = app.contentResolver.call(source, "v1.grade", card.id, Bundle().apply {
+        val method = if (replacing == null) "v1.grade" else "v1.regrade"
+        val response = app.contentResolver.call(source, method, card.id, Bundle().apply {
             putString("grade", grade.name)
             putLong("saved", card.saved)
-            putLong("due", prev.due)
-            putLong("reviewed", card.reviewed)
+            putLong("due", expected.schedule(back).due)
+            putLong("reviewed", expected.reviewed)
+            if (replacing != null) putInt("priorDays", requireNotNull(replacing.priorDays))
             if (back) putString("reverse", card.target)
         })?.takeIf { it.containsKey("due") } ?: return null
         val next = Schedule(response.getLong("due"), response.getInt("good"), response.getInt("easy"))
-        return card.updated(back, next, response.getLong("reviewed"), grade)
+        return LastGrade(grade, card.updated(back, next, response.getLong("reviewed"), grade),
+            response.getInt("priorDays", -1).takeIf { it >= 0 })
     }
 }

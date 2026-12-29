@@ -5,6 +5,58 @@ import org.junit.Test
 
 class StudyTest {
     val card = Card("a", "fr", "épave", "wreck", "L’épave est rouillée.")
+    @Test fun swipesDependOnFaceAndMode() {
+        val first = listOf(card).reviewSession(Mode.DAILY, 0)!!
+        for (mode in listOf(Mode.DAILY, Mode.REVERSE)) {
+            val front = first.copy(mode = mode)
+            assertNull(front.swipe(80f, 0f, 64f))
+            val answer = front.copy(revealed = true)
+            assertEquals(Swipe.LEFT, answer.swipe(-80f, 3f, 64f))
+            assertEquals(Swipe.RIGHT, answer.swipe(80f, -3f, 64f))
+            assertEquals(Swipe.VERTICAL, answer.swipe(1f, -90f, 64f))
+            assertEquals(Swipe.VERTICAL, answer.swipe(20f, 90f, 64f))
+            assertNull(answer.swipe(36f, 33f, 64f))
+        }
+        for (mode in listOf(Mode.ALL, Mode.GRAMMAR))
+            assertNull(first.copy(mode = mode, revealed = true).swipe(80f, 0f, 64f))
+    }
+
+    @Test fun correctionReusesTheOriginalIntervalsAndReturnsToTheSameNextCard() {
+        val before = card.copy(local = true, forward = Schedule(1, 8, 10))
+        val second = card.copy(id = "b")
+        val start = listOf(before, second).reviewSession(Mode.DAILY, 2)!!.copy(revealed = true)
+        val easy = LastGrade(Grade.EASY, before.updated(false, before.forward.next(Grade.EASY, 2), 2, Grade.EASY))
+        val next = start.graded(easy)
+        assertEquals(Swipe.BACK, next.swipe(80f, 2f, 64f))
+        assertNull(next.swipe(-80f, 2f, 64f))
+        assertFalse(next.copy(revealed = true).canGoBack)
+        val correction = next.previous()
+        assertEquals(before, correction.current?.card)
+        assertEquals(next, correction.resume())
+        assertTrue(correction.revealed)
+        assertFalse(correction.canGoBack)
+        val again = LastGrade(Grade.AGAIN, before.updated(false, Schedule(600_004), 4, Grade.AGAIN))
+        val fixed = correction.graded(again)
+        assertEquals(0, fixed.correct)
+        assertEquals(1, fixed.index)
+        assertFalse(fixed.revealed)
+        assertEquals(second, fixed.current?.card)
+        assertEquals(before, fixed.previous().current?.card)
+        assertFalse(again.matches(easy.after, false))
+        assertFalse(again.matches(again.after.copy(known = true), false))
+        assertTrue(again.matches(again.after.copy(reverse = Schedule(999)), false))
+    }
+
+    @Test fun onlyRegradeLinkedCardsWhenSupportedIncludingAfterTheLastCard() {
+        val start = listOf(card).reviewSession(Mode.REVERSE, 1)!!.copy(revealed = true)
+        val result = LastGrade(Grade.GOOD, card.copy(reverse = Schedule(10)))
+        assertFalse(start.graded(result).canGoBack)
+        val end = start.graded(result.copy(priorDays = 0))
+        assertTrue(end.done)
+        assertEquals(card, end.previous().current?.card)
+        assertTrue(end.previous().resume().done)
+    }
+
     @Test fun queueRespectsTimeAndDirection() {
         val past = card.copy(id = "b", forward = Schedule(5))
         val future = card.copy(id = "c", forward = Schedule(11))

@@ -16,10 +16,26 @@ enum class Page(val label: String, val icon: Mark) {
 
 data class Round(val card: Card, val quiz: Question? = null, val choices: List<String> = emptyList())
 
+data class LastGrade(val grade: Grade, val after: Card, val priorDays: Int? = null) {
+    fun matches(card: Card, back: Boolean) = !card.known && after.id == card.id && after.saved == card.saved &&
+        after.meaning == card.meaning && after.target == card.target && after.schedule(back) == card.schedule(back) &&
+        (back || after.reviewed == card.reviewed)
+}
+
 data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, val correct: Int = 0, val revealed: Boolean = false,
-                   val choice: String = "") {
-    val current get() = rounds.getOrNull(index)
+                   val choice: String = "", val last: LastGrade? = null, val correcting: Boolean = false) {
+    // While correcting, keep the next card in the queue and show the original grading intervals.
+    val current get() = rounds.getOrNull(if (correcting) index - 1 else index)
     val done get() = current == null
+    val canGoBack get() = !revealed && mode.scheduled && index > 0 && last != null &&
+        (last.after.local || last.priorDays != null)
+    fun previous() = if (canGoBack) copy(correcting = true, revealed = true) else this
+    fun resume() = copy(correcting = false, revealed = false)
+    fun graded(result: LastGrade): Session {
+        val base = if (correcting) resume().copy(correct = correct - if (last?.grade == Grade.AGAIN) 0 else 1)
+            else copy(index = index + 1, revealed = false)
+        return base.copy(last = result, correct = base.correct + if (result.grade == Grade.AGAIN) 0 else 1)
+    }
     fun step(right: Boolean) = copy(index = index + 1, revealed = false, choice = "", correct = correct + if (right) 1 else 0)
 }
 
@@ -141,12 +157,15 @@ class Study(app: Application) : AndroidViewModel(app) {
                 }
                 val now = System.currentTimeMillis()
                 fun reconcile(s: Session?): Session? {
-                    if (s == null || s.done || s.mode.exercise) return s
+                    if (s == null || s.mode.exercise) return s
+                    val last = s.last?.takeIf { result -> deck.any { result.matches(it, s.mode == Mode.REVERSE) } }
+                    if (s.done) return s.copy(last = last)
                     val candidates = deck.eligible(s.mode, now).associateBy { it.id }
                     val next = s.rounds.drop(s.index).mapNotNull { candidates[it.card.id]?.let(::Round) }
-                    if (next.isEmpty()) return null
-                    return s.copy(rounds = s.rounds.take(s.index) + next,
-                        revealed = s.revealed && s.current?.card?.id == next.first().card.id)
+                    val correcting = s.correcting && last != null
+                    if (next.isEmpty() && !correcting) return null
+                    return s.copy(rounds = s.rounds.take(s.index) + next, last = last, correcting = correcting,
+                        revealed = correcting || (s.revealed && s.current?.card?.id == next.firstOrNull()?.card?.id))
                 }
                 for (mode in sessions.keys.toList()) {
                     val updated = reconcile(sessions[mode])
@@ -193,10 +212,20 @@ class Study(app: Application) : AndroidViewModel(app) {
         if (active(s)) sessions[s.mode] = s.copy(revealed = true)
     }
 
+    fun previous(s: Session) {
+        if (active(s)) sessions[s.mode] = s.previous()
+    }
+
+    fun resume(s: Session) {
+        if (active(s) && s.correcting) sessions[s.mode] = s.resume()
+    }
+
     fun finish(s: Session, right: Boolean, grade: Grade? = null) {
         if (!active(s)) return
         val card = s.current?.card ?: return
         if (s.mode.scheduled != (grade != null)) return
+        if (grade != null && !s.revealed) return
+        if (s.correcting && s.last?.grade == grade) return resume(s)
         if (s.mode == Mode.ALL) {
             // A full-deck pass never writes a grade or changes a due date.
             if (s.revealed) sessions[s.mode] = s.step(false)
@@ -207,19 +236,24 @@ class Study(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             try {
                 if (grade != null) {
-                    val updated = withContext(Dispatchers.IO) { store.grade(card, s.mode == Mode.REVERSE, grade) }
-                    if (updated == null) {
+                    val back = s.mode == Mode.REVERSE
+                    val result = withContext(Dispatchers.IO) { store.grade(card, back, grade, s.last.takeIf { s.correcting }) }
+                    if (result == null) {
                         error = "Card changed. Reloading"
                         busy = false
                         refresh()
                         return@launch
                     }
-                    cards = cards.map { if (it.id == card.id) updated else it }
+                    cards = cards.map {
+                        if (it.id == card.id) it.updated(back, result.after.schedule(back), result.after.reviewed, grade) else it
+                    }
+                    sessions[s.mode] = s.graded(result)
+                } else sessions[s.mode] = s.step(right)
+                if (!s.correcting) {
+                    val key = today()
+                    count = prefs.getInt(key, 0) + 1
+                    prefs.edit().putInt(key, count).apply()
                 }
-                val key = today()
-                count = prefs.getInt(key, 0) + 1
-                prefs.edit().putInt(key, count).apply()
-                sessions[s.mode] = s.step(right)
                 clock = System.currentTimeMillis()
             } catch (_: Exception) {
                 error = "Couldn’t save. Try again"

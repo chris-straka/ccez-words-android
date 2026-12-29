@@ -1,9 +1,12 @@
 package uk.ccez.words
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -15,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -30,6 +35,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 @Composable fun SessionView(session: Session) {
     val model = LocalStudy.current
@@ -47,14 +53,79 @@ import kotlinx.coroutines.withContext
         AnimatedContent(session, modifier = Modifier.weight(1f).fillMaxWidth(),
             contentKey = { Triple(it.mode, it.index, it.current?.card?.id) },
             transitionSpec = {
-                (slideInHorizontally(tween(ms)) { it / 4 } + fadeIn(tween(ms))) togetherWith
-                    (slideOutHorizontally(tween(ms)) { -it / 4 } + fadeOut(tween(ms / 2)))
+                val direction = if (targetState.correcting) -1 else 1
+                (slideInHorizontally(tween(ms)) { direction * it / 4 } + fadeIn(tween(ms))) togetherWith
+                    (slideOutHorizontally(tween(ms)) { -direction * it / 4 } + fadeOut(tween(ms / 2)))
             }, label = "next card") { s ->
             val round = s.current
             if (round == null) Finished(s)
             else key(round.card.id, s.mode, s.index) {
                 if (round.quiz != null) Grammar(s, round, round.quiz) else Review(s, round)
             }
+        }
+    }
+}
+
+internal enum class Swipe(val grade: Grade?) {
+    LEFT(Grade.AGAIN), RIGHT(Grade.EASY), VERTICAL(Grade.GOOD), BACK(null)
+}
+
+internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
+    if (!mode.scheduled) return null
+    if (!revealed) return if (canGoBack && dx >= threshold && dx > abs(dy)) Swipe.BACK else null
+    return when {
+        abs(dy) > abs(dx) && abs(dy) >= threshold -> Swipe.VERTICAL
+        dx >= threshold -> Swipe.RIGHT
+        dx <= -threshold -> Swipe.LEFT
+        else -> null
+    }
+}
+
+@Composable private fun Modifier.reviewSwipes(
+    s: Session, scroll: ScrollState, preview: (Grade?) -> Unit = {},
+): Modifier {
+    val model = LocalStudy.current
+    val buzz = feedback()
+    if (!s.mode.scheduled || model.busy) return this
+    return pointerInput(s, scroll) {
+        val threshold = 64.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val canScrollUp = scroll.canScrollBackward
+            val canScrollDown = scroll.canScrollForward
+            var horizontal: Boolean? = null
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val change = event.changes.singleOrNull() ?: break
+                    if (change.id != down.id || change.isConsumed) break
+                    val delta = change.position - down.position
+                    if (horizontal == null) {
+                        if (delta.getDistance() <= viewConfiguration.touchSlop) {
+                            if (!change.pressed) break
+                            continue
+                        }
+                        horizontal = abs(delta.x) >= abs(delta.y)
+                        // A drag that starts by scrolling can never turn into a grade.
+                        if (!horizontal && (if (delta.y < 0) canScrollDown else canScrollUp)) break
+                    }
+                    change.consume()
+                    val action = s.swipe(delta.x, delta.y, threshold)?.takeIf {
+                        horizontal == (it != Swipe.VERTICAL)
+                    }
+                    preview(action?.grade)
+                    if (!change.pressed) {
+                        if (action == Swipe.BACK) {
+                            buzz(Touch.TICK)
+                            model.previous(s)
+                        } else action?.grade?.let { grade ->
+                            buzz(if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE)
+                            model.finish(s, grade != Grade.AGAIN, grade)
+                        }
+                        break
+                    }
+                }
+            } finally { preview(null) }
         }
     }
 }
@@ -67,6 +138,8 @@ import kotlinx.coroutines.withContext
     val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<Grade?>(null) }
+    BackHandler(s.correcting && !editing) { model.resume(s) }
     val ms = if (model.motion) 140 else 0
     val scroll = rememberScrollState()
     LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
@@ -93,6 +166,7 @@ import kotlinx.coroutines.withContext
                     }
                 }
             }
+            .then(if (!editing) Modifier.reviewSwipes(s, scroll) { preview = it } else Modifier)
             .then(if (!revealed && !editing) Modifier.clickable(onClickLabel = "Reveal answer", role = Role.Button) {
                 buzz(Touch.SELECT)
                 model.reveal(s)
@@ -133,13 +207,13 @@ import kotlinx.coroutines.withContext
                     Action(if (s.index == s.rounds.lastIndex) "Finish" else "Next", fill = Raised) {
                         model.finish(s, false)
                     }
-                } else Grades(s, card.schedule(back))
+                } else Grades(s, card.schedule(back), preview ?: s.last?.grade?.takeIf { s.correcting })
             }
         }
     }
 }
 
-@Composable private fun Grades(s: Session, schedule: Schedule) {
+@Composable private fun Grades(s: Session, schedule: Schedule, highlighted: Grade?) {
     val model = LocalStudy.current
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Grade.entries.forEach { grade ->
@@ -148,7 +222,9 @@ import kotlinx.coroutines.withContext
             val icon = when (grade) { Grade.AGAIN -> Mark.AGAIN; Grade.GOOD -> Mark.CHECK; Grade.EASY -> Mark.EASY }
             val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
             val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
-            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(tint.copy(.12f))
+            val shape = RoundedCornerShape(20.dp)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(shape).background(tint.copy(.12f))
+                .then(if (grade == highlighted) Modifier.border(2.dp, tint, shape) else Modifier)
                 .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
                     model.finish(s, grade != Grade.AGAIN, grade)
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
@@ -302,7 +378,8 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
     val model = LocalStudy.current
     val more = model.available(s.mode)
     val tint = s.mode.color
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally,
+    val scroll = rememberScrollState()
+    Column(Modifier.fillMaxSize().reviewSwipes(s, scroll).verticalScroll(scroll), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(90.dp).background(tint.copy(.13f), CircleShape), Alignment.Center) { Glyph(Mark.CHECK, tint, 42) }
         Spacer(Modifier.height(22.dp))
