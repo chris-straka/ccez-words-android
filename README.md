@@ -22,7 +22,9 @@ Before revealing the next card, swipe right to revisit the previous answer. Its 
 
 Open the **Today** menu and choose **Review all** to practice every learning card, including those scheduled for later. Tap the card, then **Next**. This leaves both schedules unchanged. Choose **Due now** to resume grading.
 
-In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent. After reveal, **False friend** pairs a misleading lookalike with its real translation. **Sounds like** pairs a similar-sounding word with its meaning. Library shows the same comparisons. A curated offline list takes priority. If linked, the companion can supply additional comparisons for the exact saved meaning and spoken form. Words caches those notes locally.
+In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent.
+
+After reveal or in Library, open **Chat** to ask about that meaning. **False friend** pairs a misleading lookalike with its real translation. **Sounds like** pairs a similar-sounding word with its meaning. Comparisons appear only inside the conversation. Without chat support, choose **Comparisons** from the card menu when notes are available. A curated offline list takes priority. If linked, the companion can supply additional comparisons for the exact saved meaning and spoken form. Words caches those notes locally.
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 
@@ -48,7 +50,7 @@ Words requires no account or internet permission. Local cards and review dates l
 
 An optional signed companion can provide linked cards on the same device. Words verifies its signing certificate before reading the deck or submitting grades. Linked cards and their schedules belong to the companion. Translation edits, known status and split cards are saved there too. With a compatible companion, **Add to learning** saves a selected word and its sentence there. When the signed companion supports deck sync, it also mirrors manually created cards, examples, known status and both review schedules to your paired devices. The phone owns card content. Reviews from either device update the appropriate schedule when connected. Without the companion the deck stays on this device.
 
-Requesting suggestions or a picture can send the linked word, meaning, language and example to the companion’s configured services. Optional quiz chat sends the exercise, your selection, your question and up to four prior exchanges to the companion’s configured AI service when you press Send. The conversation stays with the current question. The local deck and built-in quizzes work offline without a companion.
+Requesting suggestions or a picture can send the linked word, meaning, language and example to the companion’s configured services. When you press Send, word chat shares the word, saved meaning, language, example, comparisons, question and up to four prior exchanges with the companion’s AI service. Opening the conversation makes no AI request. Optional quiz chat sends the exercise, your selection, your question and up to four prior exchanges to the companion’s configured AI service when you press Send. The conversation stays with the current question. The local deck and built-in quizzes work offline without a companion.
 
 ## Build
 

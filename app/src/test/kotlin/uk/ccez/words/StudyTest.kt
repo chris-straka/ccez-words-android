@@ -250,6 +250,20 @@ class StudyTest {
         assertNull(chair.copy(word = "transiger").soundNote())
     }
 
+    @Test fun wordChatUsesTheSavedSenseAndOnlyItsComparisons() {
+        val card = Card("private-id", "fr", "chair", "flesh", line = "La chair de la pêche.",
+            translation = "The flesh of the peach.", hook = "private hint")
+        val context = card.chatLesson()
+        assertTrue(context.contains("chair"))
+        assertTrue(context.contains("flesh"))
+        assertTrue(context.contains("une chaise"))
+        assertTrue(context.contains("cher"))
+        assertTrue(context.contains(card.line))
+        assertFalse(context.contains("private"))
+        assertFalse(card.copy(meaning = "another").chatLesson().contains("une chaise"))
+        assertTrue(card.copy(line = "La chair " + "x".repeat(5000)).chatLesson().length <= 2500)
+    }
+
     @Test fun syncedComparisonsFollowTheMeaningAndSpokenForm() {
         val original = Card("a", "fr", "mer", "sea")
         val pair = WordPair("maire", "mayor")

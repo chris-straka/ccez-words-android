@@ -168,3 +168,17 @@ fun String.searchKey() = Normalizer.normalize(normalize(), Normalizer.Form.NFD)
 fun language(code: String): String = Locale.forLanguageTag(code).getDisplayLanguage(Locale.ENGLISH).ifBlank { code }
 val languages = listOf("fr", "de", "es", "it", "pt", "nl", "ja", "ko", "zh", "sv", "pl", "ru", "uk",
     "ar", "hi", "tr", "vi", "el", "da", "fi", "no", "he", "id", "en")
+
+// Bound the optional example separately so long sentences cannot displace
+// the selected sense or either comparison in the companion's lesson.
+internal fun Card.chatLesson() = buildString {
+    appendLine("Vocabulary review, no multiple-choice question. Explain this saved sense in context.")
+    appendLine("${language(lang)}: ${word.take(160)}")
+    appendLine("${language(target)} meaning: ${meaning.take(560)}")
+    usageNote()?.let { appendLine("False friend: ${it.term} means ${it.meaning}.") }
+    soundNote()?.let { appendLine("Sounds like: ${it.term} means ${it.meaning}.") }
+    reviewExample()?.let {
+        appendLine("Example: ${it.line.take(600)}")
+        if (it.translation.isNotBlank()) appendLine("Translation: ${it.translation.take(600)}")
+    }
+}.trim().take(2500)

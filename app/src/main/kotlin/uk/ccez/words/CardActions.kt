@@ -22,16 +22,21 @@ import kotlinx.coroutines.*
 
 @Composable internal fun CardActions(
     card: Card, edit: () -> Unit, editLocal: (() -> Unit)? = null, pronounce: Boolean = false,
+    revealed: Boolean = true,
 ) {
     val model = LocalStudy.current
     val editable = card.local || model.canAct
-    if (!editable && !pronounce) return
+    val canChat = revealed && model.canAsk
+    val offlineNotes = revealed && !model.canAsk && (card.usageNote() != null || card.soundNote() != null)
+    if (!editable && !pronounce && !canChat && !offlineNotes) return
     val speak = LocalSpeak.current
     var open by remember { mutableStateOf(false) }
     var split by rememberSaveable { mutableStateOf(false) }
     val buzz = feedback()
-    Box {
-        Tool(Mark.MORE, "Card options") { open = true }
+    var chat by rememberSaveable(card.id, card.meaning) { mutableStateOf(false) }
+    Row {
+        if (canChat) Tool(Mark.CHAT, "Chat") { chat = true }
+        if (editable || pronounce || offlineNotes) Tool(Mark.MORE, "Card options") { open = true }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = Raised) {
             @Composable fun Item(title: String, icon: Mark, enabled: Boolean = true, action: () -> Unit) {
                 DropdownMenuItem(text = { Text(title) }, leadingIcon = { Glyph(icon, Rose, 21) },
@@ -42,6 +47,7 @@ import kotlinx.coroutines.*
                     })
             }
             if (pronounce) Item("Pronounce", Mark.AUDIO) { speak(card.word, card.lang) }
+            if (offlineNotes) Item("Comparisons", Mark.COMPARE) { chat = true }
             if (!editable) return@DropdownMenu
             Item("Edit translation", Mark.WRITE, action = edit)
             Item(if (card.known) "Return to learning" else "Mark known", Mark.CHECK) {
@@ -60,6 +66,9 @@ import kotlinx.coroutines.*
             }
             if (card.local && editLocal != null) Item("Edit card", Mark.BOOK, action = editLocal)
         }
+    }
+    if (revealed) key(card.id, card.meaning, card.target) {
+        WordChat(card, chat, model.canAsk) { chat = false }
     }
     if (split) SplitEditor(card) { split = false }
 }

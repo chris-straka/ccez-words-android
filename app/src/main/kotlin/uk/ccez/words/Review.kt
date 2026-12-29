@@ -228,7 +228,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 // Every prompt starts directly below the same fixed-height action row.
                 if (!editing) {
                     Box(Modifier.align(Alignment.End).offset(x = 13.dp).padding(top = 9.dp).height(48.dp)) {
-                        CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed)
+                        CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed, revealed = revealed)
                     }
                 } else Spacer(Modifier.height(16.dp))
                 when {
@@ -259,7 +259,6 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                         }
                         if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
                         if (source == null) Example(card, color)
-                        ComparisonNotes(card)
                         if (card.image != null) {
                             Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = pictureHeight))
                         }
@@ -425,33 +424,6 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
     Sentence(example, tint, example.focusRange())
     if (example.translation.isNotBlank()) {
         Text(example.translation, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 23.sp, color = Muted)
-    }
-}
-
-@Composable internal fun ComparisonNotes(card: Card) {
-    val trap = remember(card) { card.usageNote() }
-    val sound = remember(card) { card.soundNote() }
-    if (trap == null && sound == null) return
-    Column(Modifier.padding(top = 15.dp).fillMaxWidth()
-        .background(Night.copy(alpha = .57f), RoundedCornerShape(16.dp))
-        .padding(horizontal = 14.dp)) {
-        if (trap != null) ComparisonLine(Mark.COMPARE, "False friend", trap, Honey)
-        if (trap != null && sound != null) HorizontalDivider(color = Ink.copy(alpha = .09f))
-        if (sound != null) ComparisonLine(Mark.WAVE, "Sounds like", sound, Sky)
-    }
-}
-
-@Composable private fun ComparisonLine(icon: Mark, label: String, pair: WordPair, tint: Color) {
-    Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
-        Glyph(icon, tint, 20)
-        Column(Modifier.padding(start = 12.dp)) {
-            Text(label, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = Heavy, color = tint)
-            Text(buildAnnotatedString {
-                withStyle(SpanStyle(color = Ink, fontWeight = Heavy)) { append(pair.term) }
-                withStyle(SpanStyle(color = Muted.copy(alpha = .8f))) { append("  →  ") }
-                append(pair.meaning)
-            }, color = Muted, fontSize = 17.sp, lineHeight = 23.sp)
-        }
     }
 }
 
