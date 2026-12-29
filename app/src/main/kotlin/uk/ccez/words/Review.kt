@@ -223,16 +223,12 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 buzz(Touch.SELECT)
                 model.reveal(s)
             } else Modifier)) {
-            // Reserve room for both languages from the start, independent of reveal and image loading.
-            val wordSpacer = (maxHeight * .34f).coerceIn(64.dp, 163.dp) - 57.dp
             val pictureHeight = (maxHeight * .34f).coerceIn(104.dp, 176.dp)
             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 21.dp).padding(bottom = 18.dp)) {
+                // Every prompt starts directly below the same fixed-height action row.
                 if (!editing) {
                     Box(Modifier.align(Alignment.End).offset(x = 13.dp).padding(top = 9.dp).height(48.dp)) {
                         CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed)
-                    }
-                    if (card.contextLine().isEmpty()) {
-                        Spacer(Modifier.height(wordSpacer))
                     }
                 } else Spacer(Modifier.height(16.dp))
                 when {
