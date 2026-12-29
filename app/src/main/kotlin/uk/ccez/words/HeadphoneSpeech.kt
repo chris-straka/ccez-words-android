@@ -19,19 +19,26 @@ import android.speech.tts.UtteranceProgressListener
 import java.io.File
 import java.util.Locale
 
-// Classic Bluetooth shares a route type with cars and speakers. Only accept
-// recognizable headphone names on that route. Never inspect paired devices.
-private val headphones = Regex(
-    """\b(?:head[ -]?(?:phones?|sets?)|ear[ -]?(?:buds?|phones?)|airpods?|(?:galaxy |pixel |oneplus )?buds\d*|freebuds\d*)\b""" +
-        """|\b(?:soundcore[ -]+(?:p[234]0i|liberty\b|space q\d+)|(?:wf|wh)-1000xm\d+)\b""",
+// Android can group headphones with speakers on classic Bluetooth and generic
+// USB routes. Look at the output name only for these ambiguous types.
+private val headphoneLabel = Regex(
+    """\b(?:head[ -]?(?:phones?|sets?)|ear[ -]?(?:buds?|phones?))\b""",
     RegexOption.IGNORE_CASE,
 )
-private val loudspeaker = Regex("""\b(?:car|speakers?|soundbar|stereo|tv)\b""", RegexOption.IGNORE_CASE)
+private val bluetoothHeadphones = Regex(
+    """\b(?:airpods?|buds\d*|freebuds\d*|(?:wf|wh)-1000xm\d+""" +
+        """|soundcore[ -]+(?:p[234]0i|liberty|space q\d+)""" +
+        """|jabra[ -]+elite[ -]+(?:active[ -]+)?\d+[th]?)\b""",
+    RegexOption.IGNORE_CASE,
+)
+private val loudspeaker = Regex("""\b(?:car|(?:loud)?speaker(?:phone)?s?|soundbar|stereo|tv)\b""", RegexOption.IGNORE_CASE)
 
 internal fun isHeadset(type: Int, name: CharSequence = ""): Boolean = when (type) {
     AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
     AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET -> true
-    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> headphones.containsMatchIn(name) && !loudspeaker.containsMatchIn(name)
+    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ->
+        !loudspeaker.containsMatchIn(name) && (headphoneLabel.containsMatchIn(name) ||
+            (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && bluetoothHeadphones.containsMatchIn(name)))
     else -> false
 }
 

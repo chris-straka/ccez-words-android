@@ -34,7 +34,7 @@ Quiz questions have their own review dates. A miss returns in ten minutes. A cor
 
 Open **⋮** on a review card for **Pronounce** to hear the word again. Reverse offers it after you reveal the answer. Library, Grammar and example sentences keep their speaker buttons.
 
-Speech uses an installed offline voice and requires headphones as the active output. Words uses the active Android audio output without requesting Nearby devices access. Classic Bluetooth shares an output type with cars and speakers, so Words checks the audio output name and stays silent for unrecognized names. Playback stops on disconnection. Connected earbuds can play even when out of your ears.
+Speech uses an installed offline voice. Words checks the active audio output without requesting Nearby devices access. Android identifies wired headphones, USB headsets and Bluetooth LE headsets directly. For classic Bluetooth and generic USB audio, Words looks for a recognizable headphone name. Unidentified outputs stay silent. Playback stops on disconnection. Connected earbuds can play even when out of your ears.
 
 Open **⋮** on a review card or in Library. **Edit translation** edits the answer in place. **Mark known** takes the card out of both review queues. Find it again in Library and select **Return to learning** to restore it.
 

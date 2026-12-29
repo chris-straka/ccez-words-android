@@ -49,13 +49,39 @@ class HeadphoneSpeechTest {
             AudioDeviceInfo.TYPE_UNKNOWN)) assertFalse(isHeadset(type))
     }
 
+    @Test fun numberedBluetoothNamesStillIdentifyTheSameModel() {
+        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        assertTrue(isHeadset(bluetooth, "soundcore P20i 1"))
+        assertFalse(isHeadset(bluetooth, "soundcore P20i2"))
+    }
+
+    @Test fun jabraEarbudsAndSpeakerphonesAreDifferentOutputs() {
+        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        assertTrue(isHeadset(bluetooth, "Jabra Elite 85t"))
+        assertFalse(isHeadset(bluetooth, "Jabra Speak 510"))
+        assertFalse(isHeadset(bluetooth, "Jabra Elite 85t speaker"))
+    }
+
+    @Test fun wiredAdapterUsesTheOutputTypeWhenAvailable() {
+        assertTrue(isHeadset(AudioDeviceInfo.TYPE_USB_HEADSET, "USB Audio"))
+        assertTrue(isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, ""))
+        assertTrue(isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADSET, ""))
+        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB Audio"))
+        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB Speakers"))
+    }
+
+    @Test fun usbHeadphoneAdapterCanAlsoIdentifyItselfByName() {
+        assertTrue(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB-C to 3.5 mm Headphone Jack Adapter"))
+        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "Speaker with headphone jack"))
+    }
+
     @Test fun classicBluetoothUsesOnlyTheAudioOutputName() {
         val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
         for (name in listOf("soundcore P20i", "SOUNDCORE-P20I", "Galaxy Buds2 Pro", "AirPods Pro",
             "Bluetooth Headphones", "Wireless Earbuds", "WH-1000XM5"))
             assertTrue(name, isHeadset(bluetooth, name))
         for (name in listOf("", "Bluetooth", "Car audio", "soundcore Motion+", "Headphones Speaker",
-            "soundcore P20i-X car", "soundcore P20i2", "Living room TV"))
+            "soundcore P20i-X car", "Living room TV"))
             assertFalse(name, isHeadset(bluetooth, name))
         assertFalse(isHeadset(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Wireless Headphones"))
         assertFalse(isHeadset(AudioDeviceInfo.TYPE_BLE_SPEAKER, "soundcore P20i"))
