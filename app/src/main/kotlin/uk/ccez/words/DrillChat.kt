@@ -36,12 +36,80 @@ import kotlinx.coroutines.withContext
 
 @Composable internal fun WordChat(card: Card, open: Boolean, connected: Boolean, close: () -> Unit) {
     val lesson = remember(card) { card.chatLesson() }
-    val opening = remember(card) { card.openers() }
+    val opening = remember(card) { card.comparisonRows() }
+    var selected by remember(opening, open) { mutableStateOf<ComparisonRow?>(null) }
     val title = if (opening.isEmpty()) card.word else card.word.withoutArticle(card.lang)
-    Chat(title, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected) {
-        opening.forEach { Message(it) }
+    Chat(title, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected, comparing = selected != null) { ask ->
+        if (opening.isNotEmpty()) ComparisonsInChat(card, opening, ask, selected) { selected = it }
         if (opening.isEmpty()) card.reviewExample()?.let { example ->
             Message(listOf(example.line, example.translation).filter(String::isNotBlank).joinToString("\n"))
+        }
+    }
+}
+
+@Composable private fun ComparisonsInChat(
+    card: Card, groups: List<List<ComparisonRow>>, ask: ((String) -> Unit)?,
+    selected: ComparisonRow?, select: (ComparisonRow?) -> Unit,
+) {
+    val model = LocalStudy.current
+    val speak = LocalSpeak.current
+    val buzz = feedback()
+    val scope = rememberCoroutineScope()
+    var saving by remember { mutableStateOf<ComparisonRow?>(null) }
+    var failed by remember { mutableStateOf<ComparisonRow?>(null) }
+    val saved = remember { mutableStateListOf<ComparisonRow>() }
+    for (rows in groups) {
+        Column(Modifier.widthIn(max = 330.dp).background(Raised, RoundedCornerShape(19.dp, 19.dp, 19.dp, 4.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp)) {
+            for (row in rows) {
+                val active = row == selected
+                val text = buildAnnotatedString {
+                    append(row.text)
+                    addStyle(SpanStyle(fontWeight = Heavy), 0, row.label.length)
+                }
+                Box(Modifier.heightIn(min = 48.dp).press { select(if (active) null else row) }
+                    .padding(horizontal = 9.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    Text(text, color = if (active) Rose else Ink, fontSize = 16.sp, lineHeight = 23.sp)
+                }
+                if (active) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Tool(Mark.AUDIO, "Pronounce ${row.label}", Rose) { speak(row.term, card.lang) }
+                        if (ask != null) TextButton(onClick = { select(null); ask(row.question(card)) }) {
+                            Text("Explain", color = Rose)
+                        }
+                        val exists = row in saved || row.inDeck(model.cards, card.lang)
+                        if (!row.original) when {
+                            exists -> Text("In deck", Modifier.padding(horizontal = 10.dp), color = Muted)
+                            saving == row -> CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = Rose)
+                            else -> TextButton(enabled = saving == null && !model.busy, onClick = {
+                                buzz(Touch.SELECT)
+                                saving = row
+                                failed = null
+                                val linked = model.canLearn
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            // A comparison has no example of its own. Never copy the source sentence.
+                                            if (linked) model.store.learn(card.lang, row.term, row.gloss, row.term, "")
+                                            else model.store.save(card.lang, row.term, row.gloss, "", "", null)
+                                        }
+                                        saved.add(row)
+                                        buzz(Touch.DONE)
+                                        model.refresh()
+                                    } catch (_: DeckStore.AlreadySaved) {
+                                        saved.add(row)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (_: Exception) {
+                                        failed = row
+                                        buzz(Touch.MISS)
+                                    } finally { saving = null }
+                                }
+                            }) { Text(if (failed == row) "Retry save" else "Add", color = Rose) }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -65,7 +133,8 @@ import kotlinx.coroutines.withContext
 
 @Composable private fun Chat(
     title: String, lesson: String, open: Boolean, close: () -> Unit, tint: Color,
-    subtitle: String? = null, connected: Boolean = true, context: @Composable ColumnScope.() -> Unit,
+    subtitle: String? = null, connected: Boolean = true, comparing: Boolean = false,
+    context: @Composable ColumnScope.(((String) -> Unit)?) -> Unit,
 ) {
     val word = subtitle != null
     // Keep the current conversation when returning from the dialog.
@@ -80,8 +149,8 @@ import kotlinx.coroutines.withContext
         val buzz = feedback()
         val focus = remember { FocusRequester() }
         val scroll = rememberScrollState()
-        fun send() {
-            val text = draft.trim()
+        fun send(suggestion: String? = null) {
+            val text = suggestion ?: draft.trim()
             if (!connected || pending != null || text.isBlank()) return
             buzz(Touch.SELECT)
             pending = text
@@ -96,7 +165,7 @@ import kotlinx.coroutines.withContext
                 failed = answer == null
                 if (answer != null) {
                     turns = ArrayList((turns + text + answer).takeLast(24))
-                    draft = ""
+                    if (suggestion == null) draft = ""
                 }
             }
         }
@@ -123,7 +192,7 @@ import kotlinx.coroutines.withContext
             Column(Modifier.weight(1f, fill = word).fillMaxWidth().verticalScroll(scroll)
                 .padding(top = if (word) 18.dp else 0.dp, bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                context()
+                context(if (connected && pending == null) { question -> send(question) } else null)
                 val messages = turns + listOfNotNull(pending)
                 messages.forEachIndexed { i, line ->
                     Message(line, mine = i % 2 == 0, tint = tint)
@@ -150,8 +219,8 @@ import kotlinx.coroutines.withContext
                 })
         }
         LaunchedEffect(connected) { if (connected) focus.requestFocus() }
-        LaunchedEffect(scroll.maxValue) {
-            if (turns.isNotEmpty() || pending != null || failed) scroll.scrollTo(scroll.maxValue)
+        LaunchedEffect(scroll.maxValue, turns, pending, failed) {
+            if (!comparing && (turns.isNotEmpty() || pending != null || failed)) scroll.scrollTo(scroll.maxValue)
         }
     }
 }

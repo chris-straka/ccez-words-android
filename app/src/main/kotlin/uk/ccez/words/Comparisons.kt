@@ -74,31 +74,48 @@ internal fun String.withoutArticle(language: String): String {
 internal fun Card.usageNote(): WordPair? = Comparisons.trap(this) ?: syncedNotes()?.trap
 internal fun Card.soundNote(): WordPair? = Comparisons.sound(this) ?: syncedNotes()?.sound
 
+internal data class ComparisonRow(val term: String, val label: String, val gloss: String, val original: Boolean = false) {
+    val text get() = "$label → $gloss"
+
+    fun question(card: Card) = if (original) "How do I use “$term” ($gloss)? Give me a short example."
+        else "How is “$term” ($gloss) different from “${card.word}”? Give me a short example."
+
+    fun inDeck(cards: List<Card>, lang: String) = original || cards.any {
+        it.lang == lang && (it.word.normalize() == term.normalize() ||
+            term == term.withoutArticle(lang) && it.word.withoutArticle(lang).normalize() == term.normalize())
+    }
+}
+
+internal fun Card.openers() = comparisonRows().map { rows -> rows.joinToString("\n") { it.text } }
+
 // The sound pair goes together. Give the false friend its own bubble
 // without repeating the saved sense when both comparisons are present.
-internal fun Card.openers(): List<String> = buildList {
+internal fun Card.comparisonRows(): List<List<ComparisonRow>> = buildList {
     val trap = usageNote()
     val sound = soundNote()
     if (trap == null && sound == null) return@buildList
     // Keep articles when shortening would merge distinct words like der See and die See.
     val terms = listOfNotNull(word, sound?.term, trap?.meaning)
-    fun label(term: String): String {
+    fun distinctTerm(term: String): String {
         val short = term.withoutArticle(lang)
         val ambiguous = terms.any { it != term && it.withoutArticle(lang).equals(short, ignoreCase = true) }
-        val text = if (ambiguous) term else short
+        return if (ambiguous) term else short
+    }
+    fun label(term: String): String {
+        val text = distinctTerm(term)
         return if (lang == "fr") text.replaceFirstChar { it.uppercaseChar() } else text
     }
-    fun row(term: String, gloss: String) = "$term → ${gloss.withoutArticle(target)}"
+    fun row(term: String, gloss: String) = ComparisonRow(distinctTerm(term), label(term), gloss.withoutArticle(target))
     val spoken = form.withoutArticle(lang)
     var sourceTerm = label(word)
     if (sound != null && spoken.isNotEmpty() && !spoken.equals(word.withoutArticle(lang), ignoreCase = true)) {
         sourceTerm += " ($spoken)"
     }
-    val source = row(sourceTerm, meaning)
-    if (sound != null) add(source + "\n" + row(label(sound.term), sound.meaning))
+    val source = ComparisonRow(word, sourceTerm, meaning.withoutArticle(target), original = true)
+    if (sound != null) add(listOf(source, row(sound.term, sound.meaning)))
     if (trap != null) {
         // The false friend arrives in the opposite language direction.
-        val equivalent = row(label(trap.meaning), trap.term)
-        add(if (sound == null) "$source\n$equivalent" else equivalent)
+        val equivalent = row(trap.meaning, trap.term)
+        add(if (sound == null) listOf(source, equivalent) else listOf(equivalent))
     }
 }

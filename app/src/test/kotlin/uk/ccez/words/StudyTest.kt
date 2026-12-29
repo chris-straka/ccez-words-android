@@ -4,6 +4,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StudyTest {
+    @Test fun comparisonsUseTheSourceLanguageForActions() {
+        val card = Card("a", "fr", "chair", "flesh")
+        val (source, sound, trap) = card.comparisonRows().flatten()
+        assertTrue(source.original)
+        assertEquals(ComparisonRow("cher", "Cher", "expensive"), sound)
+        assertEquals(ComparisonRow("chaise", "Chaise", "chair"), trap)
+        assertTrue(trap.question(card).contains("“chaise” (chair)"))
+        assertFalse(trap.inDeck(listOf(card, card.copy(word = "chaise", lang = "de")), "fr"))
+        assertTrue(trap.inDeck(listOf(card.copy(word = "la chaise")), "fr"))
+    }
+
     @Test fun oldReverseRowsRetainTheirReviewTime() {
         val now = 1_800_000_000_000L
         assertEquals(0L, Schedule().answeredAt())
