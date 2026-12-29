@@ -253,7 +253,7 @@ class StudyTest {
     @Test fun chatIntroductionsAreSeparateAndStayInOrderForFollowUps() {
         val card = Card("a", "fr", "chair", "flesh")
         val first = "Chair → flesh\nCher → expensive"
-        val second = "Une chaise → a chair"
+        val second = "Chaise → chair"
         val mirrored = card.copy(comparisons = ComparisonsForCard(card.comparisonKey(),
             card.usageNote(), WordPair("cher", "expensive or dear")))
         assertEquals(listOf(first, second), mirrored.openers())
@@ -261,19 +261,34 @@ class StudyTest {
         assertTrue(context.contains(first) && context.indexOf(first) < context.indexOf(second))
         assertEquals(listOf(first, second), card.openers())
         assertEquals(listOf("Chair → pulp\nCher → expensive", second), card.copy(meaning = "pulp").openers())
-        assertEquals(listOf("Location → rental\nUn endroit → a location"),
+        assertEquals(listOf("Location → rental\nEndroit → location"),
             Card("c", "fr", "location", "rental").openers())
         assertEquals(listOf("Toit → roof\nToi → you"), Card("d", "fr", "toit", "roof").openers())
         assertTrue(Card("b", "fr", "transiger", "to compromise").openers().isEmpty())
         val noun = Card("n", "de", "die Wahl", "choice", form = "Wahl")
         val paired = noun.copy(comparisons = ComparisonsForCard(noun.comparisonKey(),
             null, WordPair("Wal", "whale")))
-        assertEquals(listOf("die Wahl → choice\nWal → whale"), paired.openers())
+        assertEquals(listOf("Wahl → choice\nWal → whale"), paired.openers())
         val verb = Card("v", "fr", "tenir", "to hold", form = "tient")
         val synced = verb.copy(comparisons = ComparisonsForCard(verb.comparisonKey(),
             null, WordPair("teint", "complexion")))
         assertEquals(listOf("Tenir (tient) → to hold\nTeint → complexion"), synced.openers())
         assertTrue(synced.copy(form = "tenu").openers().isEmpty())
+    }
+
+    @Test fun articlesOnlyStayWhenTheyDisambiguate() {
+        assertEquals(listOf("Chair → flesh\nCher → expensive", "Chaise → chair"),
+            Card("c", "fr", "la chair", "flesh").openers())
+        assertEquals(listOf("Humeur → mood\nHumour → humor"),
+            Card("h", "fr", "l’humeur", "mood").openers())
+        assertEquals(listOf("Spur → lane\nSporn → riding spur"),
+            Card("s", "de", "die Spur", "a lane").openers())
+        assertEquals(listOf("der See → lake\ndie See → sea"),
+            Card("l", "de", "der See", "lake").openers())
+        val summary = Card("r", "fr", "un résumé", "a summary")
+        val notes = ComparisonsForCard(summary.comparisonKey(), WordPair("to resume", "reprendre"), null)
+        assertEquals(listOf("Résumé → summary\nReprendre → to resume"),
+            summary.copy(comparisons = notes).openers())
     }
 
     @Test fun wordChatUsesTheSavedSenseAndOnlyItsComparisons() {
@@ -282,11 +297,11 @@ class StudyTest {
         val context = card.chatLesson()
         assertTrue(context.contains("chair"))
         assertTrue(context.contains("flesh"))
-        assertTrue(context.contains("Une chaise"))
+        assertTrue(context.contains("Chaise → chair"))
         assertTrue(context.contains("Cher"))
         assertTrue(context.contains(card.line))
         assertFalse(context.contains("private"))
-        assertFalse(card.copy(meaning = "another").chatLesson().contains("Une chaise"))
+        assertFalse(card.copy(meaning = "another").chatLesson().contains("Chaise → chair"))
         assertTrue(card.copy(line = "La chair " + "x".repeat(5000)).chatLesson().length <= 2500)
     }
 

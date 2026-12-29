@@ -37,7 +37,8 @@ import kotlinx.coroutines.withContext
 @Composable internal fun WordChat(card: Card, open: Boolean, connected: Boolean, close: () -> Unit) {
     val lesson = remember(card) { card.chatLesson() }
     val opening = remember(card) { card.openers() }
-    Chat(card.word, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected) {
+    val title = if (opening.isEmpty()) card.word else card.word.withoutArticle(card.lang)
+    Chat(title, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected) {
         opening.forEach { Message(it) }
         if (opening.isEmpty()) card.reviewExample()?.let { example ->
             Message(listOf(example.line, example.translation).filter(String::isNotBlank).joinToString("\n"))

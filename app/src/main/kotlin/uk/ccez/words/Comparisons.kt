@@ -37,13 +37,8 @@ private object Comparisons {
     }
 
     private fun String.bare(language: String): String {
-        val text = normalize().replace('’', '\'')
-        val prefix = when (language) {
-            "fr" -> listOf("le ", "la ", "un ", "une ", "l'")
-            "de" -> listOf("der ", "die ", "das ")
-            else -> listOf("the ", "a ", "an ", "to ")
-        }
-        return prefix.firstOrNull(text::startsWith)?.let(text::removePrefix) ?: text
+        val text = withoutArticle(language).normalize()
+        return if (language == "en") text.removePrefix("to ") else text
     }
 
     fun trap(card: Card): WordPair? {
@@ -52,10 +47,6 @@ private object Comparisons {
         return card.meaning.split(',', ';', '/', '；').firstNotNullOfOrNull {
             traps[Triple(card.lang, term, it.bare("en"))]
         }
-    }
-
-    fun soundLabel(card: Card): String = with(card) {
-        if (form.isBlank() || word.bare(lang) == form.bare(lang)) word else "$word ($form)"
     }
 
     fun sound(card: Card): WordPair? {
@@ -67,6 +58,19 @@ private object Comparisons {
     }
 }
 
+// Strip only the leading article. Keep the original spelling and case.
+internal fun String.withoutArticle(language: String): String {
+    val text = trim()
+    val articles = when (language) {
+        "fr" -> listOf("le ", "la ", "les ", "un ", "une ", "des ", "l’", "l'")
+        "de" -> listOf("der ", "die ", "das ", "ein ", "eine ")
+        "en" -> listOf("the ", "a ", "an ")
+        else -> return text
+    }
+    val prefix = articles.firstOrNull { text.startsWith(it, ignoreCase = true) } ?: return text
+    return text.drop(prefix.length).ifBlank { text }
+}
+
 internal fun Card.usageNote(): WordPair? = Comparisons.trap(this) ?: syncedNotes()?.trap
 internal fun Card.soundNote(): WordPair? = Comparisons.sound(this) ?: syncedNotes()?.sound
 
@@ -76,15 +80,25 @@ internal fun Card.openers(): List<String> = buildList {
     val trap = usageNote()
     val sound = soundNote()
     if (trap == null && sound == null) return@buildList
-    fun row(term: String, gloss: String): String {
-        val label = if (lang == "fr") term.replaceFirstChar { it.uppercaseChar() } else term
-        return "$label → $gloss"
+    // Keep articles when shortening would merge distinct words like der See and die See.
+    val terms = listOfNotNull(word, sound?.term, trap?.meaning)
+    fun label(term: String): String {
+        val short = term.withoutArticle(lang)
+        val ambiguous = terms.any { it != term && it.withoutArticle(lang).equals(short, ignoreCase = true) }
+        val text = if (ambiguous) term else short
+        return if (lang == "fr") text.replaceFirstChar { it.uppercaseChar() } else text
     }
-    val source = row(if (sound == null) word else Comparisons.soundLabel(this@openers), meaning)
-    if (sound != null) add(source + "\n" + row(sound.term, sound.meaning))
+    fun row(term: String, gloss: String) = "$term → ${gloss.withoutArticle(target)}"
+    val spoken = form.withoutArticle(lang)
+    var sourceTerm = label(word)
+    if (sound != null && spoken.isNotEmpty() && !spoken.equals(word.withoutArticle(lang), ignoreCase = true)) {
+        sourceTerm += " ($spoken)"
+    }
+    val source = row(sourceTerm, meaning)
+    if (sound != null) add(source + "\n" + row(label(sound.term), sound.meaning))
     if (trap != null) {
         // The false friend arrives in the opposite language direction.
-        val equivalent = row(trap.meaning, trap.term)
+        val equivalent = row(label(trap.meaning), trap.term)
         add(if (sound == null) "$source\n$equivalent" else equivalent)
     }
 }
