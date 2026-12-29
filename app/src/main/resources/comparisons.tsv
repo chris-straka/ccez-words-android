@@ -1,0 +1,96 @@
+# False friends match one of the English meanings separated by |.
+# kind	language	headword	meanings	contrast
+false	fr	actuellement	currently|at present|right now	“Actually” is en fait.
+false	fr	librairie	bookstore|bookshop	A library is une bibliothèque.
+false	fr	attendre	wait for|wait	For “attend an event”, use assister à.
+false	fr	éventuellement	possibly|maybe	For “eventually”, use finir par or finalement.
+false	fr	avertissement	warning	An advertisement is une publicité.
+false	fr	raisin	grape|grapes	A raisin is un raisin sec.
+false	fr	sensible	sensitive	For “sensible”, use raisonnable.
+false	fr	décevoir	disappoint	To deceive someone is tromper quelqu’un.
+false	fr	location	rental|rental property	For a place, use endroit or emplacement.
+false	fr	rester	stay|remain	To rest is se reposer.
+false	fr	chair	flesh|flesh of a fruit|pulp	A chair is une chaise.
+false	fr	monnaie	change|small change|currency	For money in general, use argent.
+false	fr	humeur	mood|temper	A sense of humor is le sens de l’humour.
+false	fr	prévenir	warn|alert|notify	For “prevent someone from”, use empêcher quelqu’un de.
+false	fr	éloge	praise|tribute	Éloge can be any praise. A funeral eulogy is un éloge funèbre.
+false	fr	blessure	wound|injury	A blessing is une bénédiction.
+false	fr	blesser	hurt|injure|wound	To bless is bénir.
+false	fr	pain	bread	Physical pain is la douleur.
+false	fr	déception	disappointment	Deliberate deception is une tromperie.
+false	fr	prétendre	claim|assert	To pretend is faire semblant.
+false	fr	assister à	attend|witness	To help someone is aider quelqu’un.
+false	fr	préservatif	condom	A food preservative is un conservateur.
+false	fr	journée	day	A journey is un voyage.
+false	fr	issue	exit|outcome	A problem is un problème.
+false	fr	lecture	reading	A lecture can be une conférence.
+false	fr	collège	middle school|junior high school	A university is une université.
+false	fr	demander	ask|ask for	For a forceful demand, use exiger.
+false	fr	chance	luck	An opportunity is une occasion.
+false	fr	bras	arm|arms	A bra is un soutien-gorge.
+false	fr	coin	corner	A coin is une pièce de monnaie.
+false	de	bekommen	receive|get	To become is werden.
+false	de	Gift	poison	A gift is ein Geschenk.
+false	de	eventuell	possibly|maybe	For “eventually”, use schließlich or irgendwann.
+false	de	Chef	boss|manager	A cook is ein Koch or eine Köchin.
+false	de	brav	well-behaved|good	For courage, use mutig.
+false	de	See	lake	Die See means the sea. Der See means the lake.
+false	de	Rente	pension	Rent for an apartment is die Miete.
+false	de	fast	almost|nearly	For speed, use schnell.
+false	de	Rat	advice|council	A rat is eine Ratte.
+false	de	bald	soon	A bald head is eine Glatze.
+false	de	Spur	trace|track|lane|trail	A riding spur is ein Sporn.
+false	de	aktuell	current|up-to-date	For “actual”, use tatsächlich.
+false	de	Handy	cell phone|mobile phone	For “handy”, use praktisch.
+false	de	also	so|therefore	For “also”, use auch.
+false	de	Art	kind|type|way	Visual art is Kunst.
+false	de	Rock	skirt	A stone is ein Stein.
+false	de	Fabrik	factory	Fabric is Stoff.
+false	fr	actuel	current|present	For “actual”, use réel.
+false	fr	large	wide|broad	For big in general, use grand.
+false	fr	conducteur	driver	An orchestra conductor is un chef d’orchestre.
+false	fr	passer un examen	take an exam	To pass an exam is réussir un examen.
+# Sounds are pairs. Each direction shows the other spelling and its meaning.
+# kind	language	spelling	meaning	other spelling	other meaning
+sound	fr	censé	supposed to	sensé	sensible
+sound	fr	censée	supposed to	sensée	sensible
+sound	fr	chair	flesh	cher	expensive or dear
+sound	fr	guère	hardly	guerre	war
+sound	fr	marre	fed up, as in en avoir marre	mare	pond
+sound	fr	ancre	anchor	encre	ink
+sound	fr	ancré	anchored	encré	inked
+sound	fr	toit	roof	toi	you
+sound	fr	plaie	wound	plaît	pleases
+sound	fr	fausser	distort	fossé	ditch
+sound	fr	pain	bread	pin	pine tree
+sound	fr	foi	faith	fois	time or occasion
+sound	fr	mer	sea	mère	mother
+sound	fr	verre	glass	vert	green
+sound	fr	voie	route	voix	voice
+sound	fr	peau	skin	pot	pot or jar
+sound	fr	compte	account	conte	tale
+sound	fr	cour	courtyard	cours	lesson
+sound	fr	cœur	heart	chœur	choir
+sound	fr	heure	hour	heurt	collision
+sound	fr	air	air	ère	era
+sound	fr	fin	end	faim	hunger
+sound	fr	cent	a hundred	sang	blood
+sound	fr	temps	time or weather	tant	so much
+sound	fr	dent	tooth	dans	in
+sound	fr	vain	futile	vin	wine
+sound	fr	seau	bucket	saut	jump
+sound	fr	haut	high	eau	water
+sound	fr	nom	name	non	no
+sound	fr	son	sound	sont	are
+sound	fr	peu	little	peut	can
+sound	fr	mais	but	mai	May
+sound	fr	sel	salt	celle	that one
+sound	fr	repère	landmark	repaire	hideout
+sound	fr	champ	field	chant	song
+sound	fr	cou	neck	coût	cost
+sound	fr	boue	mud	bout	end
+sound	fr	port	harbor	porc	pork
+sound	fr	balai	broom	ballet	ballet
+sound	fr	près	near	prêt	ready
+sound	fr	bond	leap	bon	good

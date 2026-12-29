@@ -22,7 +22,7 @@ Before revealing the next card, swipe right to revisit the previous answer. Its 
 
 Open the **Today** menu and choose **Review all** to practice every learning card, including those scheduled for later. Tap the card, then **Next**. This leaves both schedules unchanged. Choose **Due now** to resume grading.
 
-In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent. Short false friend notes appear on matching meanings.
+In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent. After reveal, **False friend** explains a misleading English lookalike for the saved meaning. **Sounds like** shows a French word with a similar pronunciation and its meaning. These notes also appear in Library. Words uses a curated offline list and leaves other cards unchanged.
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 

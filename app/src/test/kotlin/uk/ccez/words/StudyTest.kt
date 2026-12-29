@@ -234,6 +234,22 @@ class StudyTest {
         assertEquals(0..1, Card("k", "ko", "시간", "time", "시간이 없어요.").focusRange())
     }
 
+    @Test fun comparisonsRespectSenseArticlesAndActualPronunciation() {
+        val warn = Card("w", "fr", "prévenir", "to warn, to alert")
+        assertNotNull(warn.usageNote())
+        assertNull(warn.copy(meaning = "to prevent, to avert").usageNote())
+        val chair = Card("c", "fr", "la chair", "flesh, pulp")
+        assertEquals("A chair is une chaise.", chair.usageNote())
+        assertEquals("cher · expensive or dear", chair.soundNote())
+        assertEquals("chair · flesh", chair.copy(word = "cher").soundNote())
+        assertEquals("guerre · war", chair.copy(word = "guère").soundNote())
+        assertNull(chair.copy(word = "guere").soundNote())
+        assertNull(chair.copy(lang = "de").soundNote())
+        assertNull(chair.copy(target = "es").soundNote())
+        assertNull(chair.copy(word = "sensé", line = "Elle est sensible.", form = "sensible").soundNote())
+        assertNull(chair.copy(word = "transiger").soundNote())
+    }
+
     @Test fun usageNotesOnlyMatchTheRightSenseAndLanguages() {
         val rental = Card("l", "fr", "la location", "rental")
         assertNotNull(rental.usageNote())

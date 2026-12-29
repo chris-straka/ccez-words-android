@@ -126,7 +126,8 @@ fun dueLabel(due: Long, now: Long): String {
                 PictureStatus(card)
                 if (!editing && card.image != null) Picture(card.image, Modifier.padding(top = 15.dp))
                 Example(card, Rose)
-                Notes(card, Rose)
+                if (!editing) ComparisonNotes(card)
+                Notes(card)
                 Spacer(Modifier.height(22.dp))
                 if (card.known) Text("Known", color = Mint) else Column {
                     Text("Review · ${dueLabel(card.forward.due, model.clock)}", color = Mint)

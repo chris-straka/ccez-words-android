@@ -259,12 +259,13 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                         }
                         if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
                         if (source == null) Example(card, color)
+                        ComparisonNotes(card)
                         if (card.image != null) {
                             Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = pictureHeight))
                         }
                     }
                     PictureStatus(card)
-                    if (revealed) Notes(card, color)
+                    if (revealed) Notes(card)
                 }
             }
         }
@@ -427,13 +428,25 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
     }
 }
 
-@Composable fun Notes(card: Card, tint: Color) {
-    card.usageNote()?.let { note ->
-        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Glyph(Mark.COMPARE, tint, 19)
-            Text(note.explanation, color = Ink, fontSize = 16.sp, lineHeight = 22.sp)
-        }
+@Composable internal fun ComparisonNotes(card: Card) {
+    val trap = remember(card) { card.usageNote() }
+    val sound = remember(card) { card.soundNote() }
+    if (trap == null && sound == null) return
+    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        if (trap != null) ComparisonLine("False friend", trap, Honey)
+        if (sound != null) ComparisonLine("Sounds like", sound, Sky)
     }
+}
+
+@Composable private fun ComparisonLine(label: String, detail: String, tint: Color) {
+    Text(buildAnnotatedString {
+        withStyle(SpanStyle(color = tint, fontWeight = Heavy, fontSize = 14.sp)) { append(label) }
+        append("  ")
+        append(detail)
+    }, color = Ink, fontSize = 16.sp, lineHeight = 22.sp)
+}
+
+@Composable fun Notes(card: Card) {
     if (card.hook.isNotBlank()) Text(card.hook, Modifier.padding(top = 14.dp), color = Ink, fontSize = 16.sp, lineHeight = 23.sp)
     if (card.title.isNotBlank()) Text(card.title, Modifier.padding(top = 14.dp), color = Muted, fontSize = 13.sp)
 }
