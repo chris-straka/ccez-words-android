@@ -179,6 +179,9 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val card = round.card
     val back = s.mode == Mode.REVERSE
     val color = s.mode.color
+    val example = remember(card) { card.exampleCard() }
+    val focus = remember(example) { example?.focusRange() }
+    val sentencePrompt = !back && card.lang != card.target && focus != null
     val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -234,22 +237,27 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 }
             }
             Spacer(Modifier.height(if (editing) 12.dp else 64.dp))
-            Heading(if (back) card.meaning else card.word, shortSize = 42)
+            if (sentencePrompt && example != null && !editing) {
+                Sentence(example, color, focus, prompt = true, selectable = revealed)
+            } else Heading(if (back) card.meaning else card.word, shortSize = 42)
             if (editing) EditMeaning(card) { editing = false }
             // Lay out the whole answer at its final size so the example never slides down.
             else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
                 if (revealed) {
                     Spacer(Modifier.height(10.dp))
                     val size = if (back) 27 else 23
-                    Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                    Text(if (back) card.word else card.meaning, color = if (sentencePrompt) Ink else color, fontSize = size.sp,
                         lineHeight = (size + 6).sp, fontWeight = Heavy)
                     if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                    if (sentencePrompt && example != null && example.translation.isNotBlank()) {
+                        Text(example.translation, Modifier.padding(top = 5.dp), fontSize = 17.sp, lineHeight = 23.sp, color = Muted)
+                    }
                     if (card.image != null) {
                         Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
                     }
                 }
                 PictureStatus(card)
-                if (!back || revealed) Example(card, color, revealed)
+                if (revealed && !sentencePrompt) Example(card, color)
                 if (revealed) Notes(card, color)
             }
         }
@@ -403,19 +411,13 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
     }
 }
 
-@Composable fun Example(card: Card, tint: Color, revealed: Boolean = true) {
-    val line = card.contextLine()
-    if (line.isBlank()) return
-    val form = card.form.takeIf { it.isNotBlank() && line.contains(it, ignoreCase = true) } ?: card.word
+@Composable fun Example(card: Card, tint: Color) {
+    val example = card.exampleCard() ?: return
     Spacer(Modifier.height(13.dp))
-    if (revealed) {
-        val at = line.indexOf(form, ignoreCase = true)
-        val example = if (line == card.line) card else card.copy(line = line, translation = "")
-        Sentence(example, tint, if (at >= 0 && form.isNotEmpty()) at until at + form.length else null)
-        if (example.translation.isNotBlank()) {
-            Text(example.translation, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 23.sp, color = Muted)
-        }
-    } else Text(highlight(line, form, tint), color = Ink, fontSize = 19.sp, lineHeight = 26.sp)
+    Sentence(example, tint, example.focusRange())
+    if (example.translation.isNotBlank()) {
+        Text(example.translation, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 23.sp, color = Muted)
+    }
 }
 
 @Composable fun Notes(card: Card, tint: Color) {

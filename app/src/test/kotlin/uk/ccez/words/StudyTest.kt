@@ -164,6 +164,28 @@ class StudyTest {
         assertEquals("", card.copy(line = card.word).contextLine())
     }
 
+    @Test fun promptsKeepTheirOwnPhraseAndHighlightOnlyTheTarget() {
+        val drop = Card("drop", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
+        val file = drop.copy(id = "file", meaning = "to file", cue = "déposer plainte")
+        assertEquals(drop, drop.exampleCard())
+        assertEquals(0..6, drop.focusRange())
+        assertEquals("déposer plainte", file.exampleCard()?.line)
+        assertEquals("", file.exampleCard()?.translation)
+        assertEquals(2..6, card.focusRange())
+        assertNull(card.copy(line = "").exampleCard())
+        assertNull(card.copy(line = card.meaning).exampleCard())
+        assertNull(card.copy(line = card.word).exampleCard())
+    }
+
+    @Test fun examplesUseTheInflectionOrFallBackToTheWholeWord() {
+        val verb = Card("v", "fr", "serrer", "tighten", "Serre la vis.", form = "serre")
+        assertEquals(0..4, verb.focusRange())
+        val line = "Desserrer puis serrer."
+        assertEquals(line.lastIndexOf("serrer") until line.lastIndex, verb.copy(line = line).focusRange())
+        assertNull(verb.copy(line = "Desserrer la vis.").focusRange())
+        assertEquals(5..5, Card("b", "zh", "书", "book", "她买了一本书。").focusRange())
+    }
+
     @Test fun usageNotesOnlyMatchTheRightSenseAndLanguages() {
         val rental = Card("l", "fr", "la location", "rental")
         assertNotNull(rental.usageNote())

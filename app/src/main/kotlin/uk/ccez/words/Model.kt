@@ -109,6 +109,32 @@ fun Card.contextLine(): String = cue.ifBlank { line }.trim().takeUnless {
     it.equals(word.trim(), true) || it.equals(translation.trim(), true) || it.equals(meaning.trim(), true)
 }.orEmpty()
 
+// A shorter cue can replace the example, but its translation may no longer apply.
+internal fun Card.exampleCard(): Card? {
+    val text = contextLine()
+    return when {
+        text.isBlank() -> null
+        text == line -> this
+        else -> copy(line = text, translation = if (text == line.trim()) translation else "")
+    }
+}
+
+// Prefer the saved inflection. Don't highlight a fragment of an unrelated word.
+internal fun Card.focusRange(): IntRange? {
+    val continuous = lang == "zh" || lang == "ja" || lang == "th"
+    for (term in listOf(form.trim(), word.trim()).distinct()) {
+        if (term.isEmpty()) continue
+        var start = line.indexOf(term, ignoreCase = true)
+        while (start >= 0) {
+            val end = start + term.length
+            if (continuous || (line.getOrNull(start - 1)?.isLetter() != true && line.getOrNull(end)?.isLetter() != true))
+                return start until end
+            start = line.indexOf(term, end, ignoreCase = true)
+        }
+    }
+    return null
+}
+
 fun String.normalize() = Normalizer.normalize(trim().lowercase(Locale.ROOT), Normalizer.Form.NFC)
     .replace('’', '\'').replace(Regex("\\s+"), " ")
 fun String.searchKey() = Normalizer.normalize(normalize(), Normalizer.Form.NFD)

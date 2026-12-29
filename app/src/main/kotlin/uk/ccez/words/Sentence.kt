@@ -15,7 +15,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@Composable internal fun Sentence(card: Card, tint: Color, focus: IntRange?, large: Boolean = false) {
+@Composable internal fun Sentence(
+    card: Card, tint: Color, focus: IntRange?, large: Boolean = false,
+    prompt: Boolean = false, selectable: Boolean = true,
+) {
     val line = card.line
     val tokens = remember(line) { wordTokens.findAll(line).map { it.range }.toList() }
     val speak = LocalSpeak.current
@@ -24,19 +27,27 @@ import androidx.compose.ui.unit.sp
     var adding by remember { mutableStateOf(false) }
     val text = buildAnnotatedString {
         append(line)
-        if (focus != null) addStyle(SpanStyle(color = tint, fontWeight = Heavy), focus.first, focus.last + 1)
+        if (focus != null) addStyle(SpanStyle(color = tint, fontWeight = if (prompt) FontWeight.Bold else Heavy),
+            focus.first, focus.last + 1)
         selection?.let { addStyle(SpanStyle(background = tint.copy(.28f)), it.first, it.last + 1) }
-        tokens.forEach { range ->
+        if (selectable) tokens.forEach { range ->
             addLink(LinkAnnotation.Clickable("word-${range.first}") {
                 buzz(Touch.TICK)
                 selection = selectRange(selection, range)
             }, range.first, range.last + 1)
         }
     }
+    val size = when {
+        !prompt -> if (large) 25 else 19
+        line.length > 90 -> 22
+        line.length > 38 -> 26
+        line.length > 15 -> 30
+        else -> 36
+    }
     BasicText(text, Modifier.fillMaxWidth(), style = TextStyle(
-        color = Ink, fontSize = if (large) 25.sp else 19.sp,
-        fontWeight = if (large) FontWeight.SemiBold else FontWeight.Normal,
-        lineHeight = if (large) 31.sp else 26.sp))
+        color = Ink, fontSize = size.sp,
+        fontWeight = if (prompt || large) FontWeight.SemiBold else FontWeight.Normal,
+        lineHeight = (size + if (large) 6 else 7).sp))
     selection?.let { range ->
         val term = line.substring(range)
         val requester = remember { BringIntoViewRequester() }
