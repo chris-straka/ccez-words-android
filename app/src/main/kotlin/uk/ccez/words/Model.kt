@@ -23,8 +23,9 @@ data class Card(
     val reading: String = "", val cue: String = "", val hook: String = "", val title: String = "",
     val target: String = "en", val image: Long? = null, val saved: Long = 0, val reviewed: Long = 0,
     val weak: Boolean = false, val forward: Schedule = Schedule(), val reverse: Schedule = Schedule(),
-    val local: Boolean = false,
+    val local: Boolean = false, val known: Boolean = false, val artState: String = "",
 ) {
+    val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     fun schedule(back: Boolean) = if (back) reverse else forward
     fun updated(back: Boolean, schedule: Schedule, time: Long, grade: Grade) =
         if (back) copy(reverse = schedule)
@@ -42,22 +43,23 @@ internal fun selectRange(start: IntRange?, tapped: IntRange): IntRange? = when {
 
 enum class Mode(val label: String) {
     DAILY("Daily review"), REVERSE("Reverse recall"),
-    WEAK("Weak words"), FRIENDS("False friends"), GRAMMAR("Grammar");
+    GRAMMAR("Grammar");
     val scheduled get() = this == DAILY || this == REVERSE
-    val exercise get() = this == FRIENDS || this == GRAMMAR
+    val exercise get() = this == GRAMMAR
 }
 
 data class Question(
-    val lang: String, val mode: Mode, val prompt: String, val answer: String,
+    val lang: String, val prompt: String, val answer: String,
     val distractor: String, val reason: String, val contrast: String, val translation: String,
     val example: String = prompt.replace("____", answer),
 ) {
-    val id get() = "quiz:$lang:${mode.name}:$prompt"
+    // Keep the existing preference keys across the navigation change.
+    val id get() = "quiz:$lang:GRAMMAR:$prompt"
     val card get() = Card(id, lang, prompt, answer, line = example, translation = translation,
-        form = if (mode == Mode.GRAMMAR) answer else prompt.substringAfter(' '))
+        form = answer)
 
     fun lesson(selected: String) = """
-        ${language(lang)} ${mode.label}
+        ${language(lang)} Grammar
         Prompt: $prompt
         Learner chose: $selected
         Best match: $answer. $reason
@@ -68,17 +70,44 @@ data class Question(
 }
 
 // Only quiz questions use this local schedule. Linked vocabulary grades stay independent.
-fun List<Question>.due(lang: String, mode: Mode, times: Map<String, Schedule>, now: Long) =
-    filter { it.lang == lang && it.mode == mode && (times[it.id]?.due ?: 0L) <= now }
+fun List<Question>.due(lang: String, times: Map<String, Schedule>, now: Long) =
+    filter { it.lang == lang && (times[it.id]?.due ?: 0L) <= now }
 
 fun List<Card>.eligible(mode: Mode, now: Long): List<Card> = when (mode) {
     Mode.DAILY, Mode.REVERSE -> {
         val back = mode == Mode.REVERSE
-        filter { it.schedule(back).due <= now }.sortedBy { it.schedule(back).due.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }
+        filter { !it.known && it.schedule(back).due <= now }.sortedBy { it.schedule(back).due.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }
     }
-    Mode.WEAK -> filter { it.weak }
-    else -> emptyList()
+    Mode.GRAMMAR -> emptyList()
 }
+
+// Only the forward grade controls Again. A reverse review has its own schedule.
+fun List<Card>.libraryCards(query: String, again: Boolean): List<Card> {
+    val key = query.searchKey()
+    val matches = filter { c ->
+        (!again || (c.weak && !c.known)) && (key.isBlank() ||
+            listOf(c.word, c.meaning, c.cue, c.line, c.translation).any { key in it.searchKey() })
+    }
+    return if (again) matches.sortedBy { it.forward.due } else matches.sortedBy { it.known }
+}
+
+data class Meaning(val text: String = "", val example: String = "", val translation: String = "")
+
+fun String.initialMeanings(): List<Meaning> {
+    val parts = split(';', '；').map { it.trim() }.filter { it.isNotEmpty() }
+    return if (parts.size in 2..9) parts.map { Meaning(it) } else listOf(Meaning(this), Meaning())
+}
+
+fun List<Meaning>.validSplit(): Boolean {
+    val unique = map { it.text.normalize().removePrefix("to ") }.toSet()
+    return size in 2..9 && unique.size == size && all {
+        it.text.isNotBlank() && it.text.length <= 1500 && (it.example.isNotBlank() || it.translation.isBlank())
+    }
+}
+
+fun Card.contextLine(): String = cue.ifBlank { line }.trim().takeUnless {
+    it.equals(word.trim(), true) || it.equals(translation.trim(), true) || it.equals(meaning.trim(), true)
+}.orEmpty()
 
 fun String.normalize() = Normalizer.normalize(trim().lowercase(Locale.ROOT), Normalizer.Form.NFC)
     .replace('’', '\'').replace(Regex("\\s+"), " ")

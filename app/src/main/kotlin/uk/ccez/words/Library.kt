@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import java.time.Instant
@@ -30,71 +32,9 @@ import java.time.format.DateTimeFormatter
 
 fun dueLabel(due: Long, now: Long): String {
     if (due <= now) return "Due now"
+    if (due - now < 3_600_000) return "In ${(due - now + 59_999) / 60_000} min"
     val stamp = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault())
     return stamp.format(DateTimeFormatter.ofPattern(if (stamp.toLocalDate() == LocalDate.now()) "HH:mm" else "MMM d"))
-}
-
-@Composable fun EmptyToday(add: () -> Unit) {
-    val model = LocalStudy.current
-    val next = model.deck.minOfOrNull { it.forward.due }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(28.dp)).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Box(Modifier.size(68.dp).background(Mint.copy(.12f), CircleShape), Alignment.Center) {
-                Glyph(if (next == null) Mark.CARDS else Mark.CHECK, Mint, 32)
-            }
-            Text(if (next == null) "Start a deck" else "All caught up", color = Ink, fontWeight = Heavy, fontSize = 29.sp)
-            if (next != null) Text("Next review · ${dueLabel(next, model.clock)}", color = Muted, fontSize = 17.sp)
-            if (next == null) Action("Add a word", click = add)
-            else Action("Practice", fill = Mint) { model.page = Page.PRACTICE }
-        }
-        val options = listOf(Mode.REVERSE, Mode.FRIENDS, Mode.GRAMMAR).filter { model.available(it) > 0 }
-        if (options.isNotEmpty()) {
-            Text("Quick practice", color = Muted, fontSize = 16.sp, fontWeight = Heavy)
-            options.take(2).forEach { DrillRow(it, model.available(it)) }
-        }
-    }
-}
-
-@Composable fun Practice(model: Study) {
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp)) {
-        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("Today" to model.count, "Due" to model.available(Mode.DAILY), "In deck" to model.deck.size).forEach { (text, value) ->
-                Column(Modifier.weight(1f).padding(start = 8.dp)) {
-                    Text("$value", color = Ink, fontSize = 27.sp, fontWeight = Heavy)
-                    Text(text, color = Muted, fontSize = 14.sp)
-                }
-            }
-        }
-        listOf(Mode.REVERSE, Mode.WEAK, Mode.FRIENDS, Mode.GRAMMAR).forEach { mode ->
-            val n = model.available(mode)
-            if (!mode.exercise || n > 0 || model.nextReview(mode) != null) DrillRow(mode, n)
-        }
-    }
-}
-
-@Composable fun DrillRow(mode: Mode, n: Int) {
-    val model = LocalStudy.current
-    val tint = if (n == 0) Muted else mode.color
-    val subtitle = when (mode) {
-        Mode.REVERSE -> if (n == 0) "Nothing due" else "$n due"
-        Mode.WEAK -> if (n == 0) "No misses" else "$n marked Again"
-        else -> model.nextReview(mode) ?: "$n due"
-    }
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(Panel)
-        .press(enabled = n > 0) { model.start(mode) }.padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(15.dp)) {
-        Box(Modifier.size(46.dp).background(tint.copy(.13f), RoundedCornerShape(15.dp)), Alignment.Center) {
-            Glyph(mode.icon, tint)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(mode.label, fontSize = 18.sp, fontWeight = Heavy, color = if (n > 0) Ink else Muted)
-            Text(subtitle, fontSize = 14.sp, color = Muted)
-        }
-        if (n > 0) Glyph(Mark.FORWARD, Muted, 18)
-    }
 }
 
 @Composable fun Library(model: Study, add: () -> Unit) {
@@ -103,32 +43,64 @@ fun dueLabel(due: Long, now: Long): String {
     var edit by remember { mutableStateOf<Card?>(null) }
     val focus = LocalFocusManager.current
     val buzz = feedback()
-    val filtered = remember(query, model.cards, model.lang) {
-        val key = query.searchKey()
-        model.deck.filter { key.isBlank() || listOf(it.word, it.meaning, it.cue, it.line, it.translation).any { t -> key in t.searchKey() } }
+    val deck = remember(model.cards, model.lang) { model.library }
+    val againCount = remember(deck) { deck.count { !it.known && it.weak } }
+    var onlyAgain by rememberSaveable(model.lang) { mutableStateOf(false) }
+    LaunchedEffect(againCount) { if (againCount == 0) onlyAgain = false }
+    val filtered = remember(query, deck, onlyAgain) { deck.libraryCards(query, onlyAgain && againCount > 0) }
+    BackHandler(query.isNotEmpty() || onlyAgain) {
+        if (query.isNotEmpty()) query = "" else onlyAgain = false
+        focus.clearFocus()
     }
-    BackHandler(query.isNotBlank()) { query = ""; focus.clearFocus() }
-    Column(Modifier.fillMaxSize().imePadding()) {
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 4.dp), singleLine = true,
-            placeholder = { Text("Search words or meanings") }, leadingIcon = { Glyph(Mark.SEARCH, Muted, 20) },
-            trailingIcon = { if (query.isNotBlank()) Tool(Mark.CROSS, "Clear") { query = "" } },
-            shape = CircleShape, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+    Column(Modifier.fillMaxSize()) {
+        TextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
+            placeholder = { Text("Search words or meanings", color = Muted, fontSize = 15.sp) },
+            leadingIcon = { Glyph(Mark.SEARCH, Muted, 20) },
+            trailingIcon = if (query.isEmpty()) null else {
+                { Tool(Mark.CROSS, "Clear") { query = "" } }
+            },
+            shape = RoundedCornerShape(17.dp),
+            colors = TextFieldDefaults.colors(focusedContainerColor = Panel, unfocusedContainerColor = Panel,
+                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { buzz(Touch.TICK); focus.clearFocus() }))
-        Text("${filtered.size} cards", color = Muted, modifier = Modifier.padding(vertical = 14.dp), fontSize = 14.sp)
+        Row(Modifier.padding(top = 12.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable fun Filter(name: String, count: Int, again: Boolean) {
+                val active = onlyAgain == again
+                Row(Modifier.clip(CircleShape).background(if (active) Rose.copy(.19f) else Panel)
+                    .semantics { this.selected = active }
+                    .press(touch = Touch.TICK) { onlyAgain = again; focus.clearFocus() }
+                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, color = if (active) Rose else Muted, fontSize = 14.sp, fontWeight = Heavy)
+                    Text("$count", color = if (active) Rose else Muted, fontSize = 13.sp)
+                }
+            }
+            Filter("All", deck.size, false)
+            if (againCount > 0) Filter("Again", againCount, true)
+        }
         if (filtered.isEmpty()) {
-            if (query.isBlank()) Action("Add a word", click = add) else Text("No matches", color = Ink)
-        } else LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
-            items(filtered, key = { it.id }) { card ->
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(Panel)
-                    .press(touch = Touch.TICK) { selected = card.id; focus.clearFocus() }.padding(15.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f).padding(end = 9.dp)) {
-                        Text(card.word, color = Ink, fontSize = 19.sp, fontWeight = Heavy)
-                        Text(card.meaning, color = Muted, fontSize = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (query.isBlank()) Action("Add a word", Modifier.padding(top = 10.dp), click = add)
+            else Text("No matches", Modifier.padding(top = 14.dp), color = Muted)
+        } else key(onlyAgain, query) {
+            LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
+                items(filtered, key = { it.id }) { card ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 85.dp)
+                        .press(touch = Touch.TICK) { selected = card.id; focus.clearFocus() }.padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        if (card.image != null) {
+                            Picture(card.image, Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)), thumbnail = true)
+                            Spacer(Modifier.width(14.dp))
+                        }
+                        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(card.word, color = Ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = Heavy)
+                            Text(card.meaning, color = Muted, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(if (card.known) "Known" else dueLabel(card.forward.due, model.clock), color = if (!card.known && card.forward.due <= model.clock) Mint else Muted,
+                            fontSize = 13.sp, fontWeight = Heavy)
                     }
-                    if (card.weak) Glyph(Mark.FIRE, Honey, 18)
-                    else Text(dueLabel(card.forward.due, model.clock), color = if (card.forward.due <= model.clock) Mint else Muted,
-                        fontSize = 13.sp)
+                    if (card.id != filtered.last().id) HorizontalDivider(color = Muted.copy(.11f))
                 }
             }
         }
@@ -136,21 +108,30 @@ fun dueLabel(due: Long, now: Long): String {
     selected?.let { id ->
         val card = model.cards.find { it.id == id } ?: return@let
         Dialog(onDismissRequest = { selected = null }) {
+            var editing by rememberSaveable(id) { mutableStateOf(false) }
             val speak = LocalSpeak.current
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(26.dp))
                 .verticalScroll(rememberScrollState()).padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (card.local) "My card" else "Linked card", Modifier.weight(1f), color = Muted)
-                    if (card.local) Tool(Mark.WRITE, "Edit") { edit = card; selected = null }
-                    Tool(Mark.AUDIO, "Pronounce", Rose) { speak(card.word, card.lang) }
+                    if (!editing) {
+                        Tool(Mark.AUDIO, "Pronounce", Rose) { speak(card.word, card.lang) }
+                        CardActions(card, edit = { editing = true }, editLocal = { edit = card; selected = null })
+                    }
                     Tool(Mark.CROSS, "Close") { selected = null }
                 }
                 Heading(card.word)
-                Text(card.meaning, color = Rose, fontSize = 22.sp, fontWeight = Heavy, modifier = Modifier.padding(top = 7.dp))
-                Details(card, card.word, Rose)
+                if (editing) EditMeaning(card) { editing = false }
+                else Text(card.meaning, color = Rose, fontSize = 22.sp, fontWeight = Heavy, modifier = Modifier.padding(top = 7.dp))
+                PictureStatus(card)
+                if (!editing && card.image != null) Picture(card.image, Modifier.padding(top = 15.dp))
+                Example(card, Rose)
+                Notes(card, Rose)
                 Spacer(Modifier.height(22.dp))
-                Text("Review · ${dueLabel(card.forward.due, model.clock)}", color = Mint)
-                Text("Reverse · ${dueLabel(card.reverse.due, model.clock)}", color = Lilac)
+                if (card.known) Text("Known", color = Mint) else Column {
+                    Text("Review · ${dueLabel(card.forward.due, model.clock)}", color = Mint)
+                    Text("Reverse · ${dueLabel(card.reverse.due, model.clock)}", color = Lilac)
+                }
             }
         }
     }

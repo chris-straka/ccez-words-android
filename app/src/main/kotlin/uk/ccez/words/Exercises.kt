@@ -1,95 +1,71 @@
 package uk.ccez.words
 
+// A false friend is a note on the matching answer, never a separate review.
+internal data class UsageNote(val lang: String, val term: String, val meaning: String, val trap: String, val explanation: String)
+
+private val notes = listOf(
+    UsageNote("fr", "actuellement", "currently", "actually",
+        "To correct an impression, use en fait. En fait, je travaille à Lyon means “Actually, I work in Lyon.”"),
+    UsageNote("fr", "une librairie", "a bookstore", "a library",
+        "A place to borrow books is une bibliothèque."),
+    UsageNote("fr", "attendre", "to wait for", "to attend",
+        "To attend an event, use assister à, as in assister à un concert."),
+    UsageNote("fr", "éventuellement", "possibly", "eventually",
+        "For something that happens in the end, use finir par. On a fini par partir means “We eventually left.”"),
+    UsageNote("fr", "un avertissement", "a warning", "an advertisement",
+        "A message promoting a product is une publicité."),
+    UsageNote("fr", "un raisin", "a grape", "a raisin",
+        "For the dried fruit, add sec. Un raisin sec is a raisin."),
+    UsageNote("fr", "sensible", "sensitive", "sensible",
+        "For good judgment, use raisonnable, as in une décision raisonnable."),
+    UsageNote("fr", "décevoir", "to disappoint", "to deceive",
+        "Deliberately misleading someone is tromper quelqu’un."),
+    UsageNote("fr", "une location", "a rental", "a location",
+        "For where something is, French usually uses un endroit or un emplacement."),
+    UsageNote("fr", "rester", "to stay", "to rest",
+        "To take a break, use se reposer. Tu peux te reposer means “You can rest.”"),
+    UsageNote("de", "bekommen", "to receive", "to become",
+        "A change of state takes werden. Ich werde müde means “I’m getting tired.”"),
+    UsageNote("de", "das Gift", "poison", "a gift",
+        "A present you give someone is ein Geschenk."),
+    UsageNote("de", "eventuell", "possibly", "eventually",
+        "For something that happens in the end, use schließlich or irgendwann."),
+    UsageNote("de", "der Chef", "the boss", "the cook",
+        "A cook is ein Koch or eine Köchin. A head chef is a Küchenchef or Küchenchefin."),
+    UsageNote("de", "brav", "well-behaved", "brave",
+        "For facing danger with courage, use mutig."),
+    UsageNote("de", "der See", "the lake", "the sea",
+        "With the article die, die See means the sea. Das Meer works too."),
+    UsageNote("de", "die Rente", "a pension", "rent",
+        "The money you pay for an apartment is die Miete."),
+    UsageNote("de", "fast", "almost", "quickly",
+        "Schnell describes speed. Wir fahren schnell means “We’re driving fast.”"),
+    UsageNote("de", "der Rat", "advice", "a rat",
+        "The animal has a different ending and article, die Ratte."),
+    UsageNote("de", "bald", "soon", "hairless",
+        "A bald head is eine Glatze. Kahl means bare or bald."),
+)
+
+internal fun Card.usageNote(): UsageNote? {
+    if (target != "en") return null
+    val articles = when (lang) {
+        "fr" -> listOf("la ", "le ", "une ", "un ")
+        "de" -> listOf("der ", "die ", "das ")
+        else -> return null
+    }
+    fun String.bare(articles: List<String>) = normalize().let { text ->
+        articles.firstOrNull { text.startsWith(it) }?.let { text.removePrefix(it) } ?: text
+    }
+    val english = listOf("the ", "a ", "an ", "to ")
+    return notes.find { it.lang == lang && it.term.bare(articles) == word.bare(articles) &&
+        it.meaning.bare(english) == meaning.bare(english) }
+}
+
 // Each explanation follows its choice, even when the buttons are shuffled.
 val questions = buildList {
-    fun friends(lang: String, word: String, meaning: String, trap: String, example: String,
-                translation: String, why: String, other: String) =
-        add(Question(lang, Mode.FRIENDS, word, meaning, trap, why, other, translation, example))
     fun grammar(lang: String, sentence: String, answer: String, trap: String, translation: String,
                 why: String, other: String) =
-        add(Question(lang, Mode.GRAMMAR, sentence, answer, trap, why, other, translation))
-
-    friends("fr", "actuellement", "currently", "actually",
-        "Je travaille actuellement à Lyon.", "I currently work in Lyon.",
-        "Actuellement tells you when the speaker works there, at the present time.",
-        "To correct an impression, use en fait. En fait, je travaille à Lyon means “Actually, I work in Lyon.”")
-    friends("fr", "une librairie", "a bookstore", "a library",
-        "J’ai acheté ce livre à la librairie.", "I bought this book at the bookstore.",
-        "A librairie sells books. Acheté tells you someone bought one.",
-        "A place to borrow books is une bibliothèque.")
-    friends("fr", "attendre", "to wait for", "to attend",
-        "J’attends le train.", "I’m waiting for the train.",
-        "Attendre means waiting for someone or something to arrive.",
-        "To attend an event, use assister à, as in assister à un concert.")
-    friends("fr", "éventuellement", "possibly", "eventually",
-        "On pourrait éventuellement partir plus tôt.", "We could possibly leave earlier.",
-        "Éventuellement leaves the plan open. Leaving earlier is an option.",
-        "For something that happens in the end, use finir par. On a fini par partir means “We eventually left.”")
-    friends("fr", "un avertissement", "a warning", "an advertisement",
-        "Le joueur a reçu un avertissement.", "The player received a warning.",
-        "Avertir means to warn. Here the player is being cautioned.",
-        "A message promoting a product is une publicité.")
-    friends("fr", "un raisin", "a grape", "a raisin",
-        "Le raisin est mûr.", "The grape is ripe.",
-        "Raisin names the fruit that grows on a vine. A single grape is often un grain de raisin.",
-        "For the dried fruit, add sec. Un raisin sec is a raisin.")
-    friends("fr", "sensible", "sensitive", "sensible",
-        "Il est sensible au bruit.", "He’s sensitive to noise.",
-        "Sensible describes how strongly something affects him. Noise bothers him.",
-        "For good judgment, use raisonnable, as in une décision raisonnable.")
-    friends("fr", "décevoir", "to disappoint", "to deceive",
-        "J’ai peur de te décevoir.", "I’m afraid of disappointing you.",
-        "Décevoir means falling short of someone’s hopes.",
-        "Deliberately misleading someone is tromper quelqu’un.")
-    friends("fr", "une location", "a rental", "a location",
-        "Nous cherchons une location pour juillet.", "We’re looking for a rental for July.",
-        "Louer means to rent. Une location here is a place to rent. Location can also mean the act of renting.",
-        "For where something is, French usually uses un endroit or un emplacement.")
-    friends("fr", "rester", "to stay", "to rest",
-        "Tu peux rester ici.", "You can stay here.",
-        "Rester ici means remaining in this place.",
-        "To take a break, use se reposer. Tu peux te reposer means “You can rest.”")
-
-    friends("de", "bekommen", "to receive", "to become",
-        "Ich habe eine Nachricht bekommen.", "I received a message.",
-        "Bekommen means getting something. Here it’s a message.",
-        "A change of state takes werden. Ich werde müde means “I’m getting tired.”")
-    friends("de", "das Gift", "poison", "a gift",
-        "Das Gift wirkt schnell.", "The poison acts quickly.",
-        "Gift is a toxic substance. Giftig means poisonous.",
-        "A present you give someone is ein Geschenk.")
-    friends("de", "eventuell", "possibly", "eventually",
-        "Eventuell komme ich später.", "I might come later.",
-        "Eventuell expresses uncertainty about coming. Später tells you when.",
-        "For something that happens in the end, use schließlich or irgendwann.")
-    friends("de", "der Chef", "the boss", "the cook",
-        "Mein Chef ist im Büro.", "My boss is in the office.",
-        "Chef usually means the person in charge at work.",
-        "A cook is ein Koch or eine Köchin. A head chef is a Küchenchef or Küchenchefin.")
-    friends("de", "brav", "well-behaved", "brave",
-        "Der Hund ist sehr brav.", "The dog is very well-behaved.",
-        "Brav praises how nicely the dog behaves.",
-        "For facing danger with courage, use mutig.")
-    friends("de", "der See", "the lake", "the sea",
-        "Der See ist zugefroren.", "The lake has frozen over.",
-        "The article der tells you See means a lake.",
-        "With the article die, die See means the sea. Das Meer works too.")
-    friends("de", "die Rente", "a pension", "rent",
-        "Seine Rente reicht aus.", "His pension is enough.",
-        "Rente here is income paid after retirement.",
-        "The money you pay for an apartment is die Miete.")
-    friends("de", "fast", "almost", "quickly",
-        "Wir sind fast da.", "We’re almost there.",
-        "Fast tells you how close you are to arriving.",
-        "Schnell describes speed. Wir fahren schnell means “We’re driving fast.”")
-    friends("de", "der Rat", "advice", "a rat",
-        "Danke für deinen Rat.", "Thanks for your advice.",
-        "Rat here is guidance someone has given you.",
-        "The animal has a different ending and article, die Ratte.")
-    friends("de", "bald", "soon", "hairless",
-        "Bis bald!", "See you soon!",
-        "Bald tells you the next meeting is a short time away.",
-        "A bald head is eine Glatze. Kahl means bare or bald.")
+        add(Question(lang, sentence, answer, trap, why, other, translation))
 
     grammar("fr", "Ils n’opèrent ____ le dimanche.", "pas", "de", "They don’t operate on Sundays.",
         "The n’ before opèrent pairs with pas after it to mean “don’t operate.”",

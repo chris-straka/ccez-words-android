@@ -107,9 +107,7 @@ class MainActivity : ComponentActivity() {
             Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (exercise != null) Tool(Mark.BACK, "Exit practice") { model.exit() }
-                Text(if (exercise != null) exercise.mode.label else when (model.page) {
-                    Page.TODAY -> "Words"; Page.PRACTICE -> "Practice"; Page.LIBRARY -> "Library"
-                }, fontSize = if (exercise != null) 22.sp else 30.sp, letterSpacing = (-.9).sp,
+                Text(exercise?.mode?.label ?: model.page.label, fontSize = if (exercise != null) 22.sp else 30.sp, letterSpacing = (-.9).sp,
                     fontWeight = Heavy, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Box {
                     Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
@@ -131,7 +129,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (exercise == null) {
-                    if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word", Rose) { add = true }
+                    if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word") { add = true }
                     else Tool(Mark.GEAR, "Settings") { prefs = true }
                 }
             }
@@ -141,7 +139,7 @@ class MainActivity : ComponentActivity() {
         }
     ) { padding ->
         val speed = if (model.motion) 200 else 0
-        Box(Modifier.fillMaxSize().padding(padding).imePadding().padding(horizontal = 18.dp)) {
+        Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().padding(horizontal = 18.dp)) {
             if (model.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             else if (exercise != null) SessionView(exercise)
             else AnimatedContent(model.page, transitionSpec = {
@@ -151,8 +149,7 @@ class MainActivity : ComponentActivity() {
             }, label = "destination") { page ->
                 key(model.lang) {
                     when (page) {
-                        Page.TODAY -> model.daily?.let { SessionView(it) } ?: EmptyToday { add = true }
-                        Page.PRACTICE -> Practice(model)
+                        Page.TODAY -> Today(model) { add = true }
                         Page.LIBRARY -> Library(model) { add = true }
                     }
                 }
@@ -164,18 +161,18 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun BottomBar(model: Study) {
-    Row(Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 76.dp).padding(vertical = 5.dp)) {
-        Page.entries.forEachIndexed { i, page ->
-            val active = page == model.page
-            val color by animateColorAsState(if (active) Rose else Muted, tween(if (model.motion) 200 else 0), label = "tab")
-            val width by androidx.compose.animation.core.animateDpAsState(if (active) 60.dp else 28.dp,
-                tween(if (model.motion) 200 else 0), label = "selection")
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).semantics { selected = active }
-                .press(touch = Touch.TICK, enabled = !model.busy) { model.page = page; model.tick() }.padding(4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.width(width).height(32.dp).background(if (active) Rose.copy(.13f) else Color.Transparent, CircleShape),
-                    Alignment.Center) { Glyph(listOf(Mark.CARDS, Mark.GRID, Mark.BOOK)[i], color, 21) }
-                Text(listOf("Today", "Practice", "Library")[i], fontSize = 12.sp, color = color, fontWeight = Heavy)
+    Column(Modifier.navigationBarsPadding()) {
+        HorizontalDivider(color = Muted.copy(.10f))
+        Row(Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(vertical = 5.dp)) {
+            Page.entries.forEach { page ->
+                val active = page == model.page
+                val color by animateColorAsState(if (active) Rose else Muted, tween(if (model.motion) 180 else 0), label = "tab")
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).semantics { selected = active }
+                    .press(touch = Touch.TICK, enabled = !model.busy) { model.page = page; model.tick() }.padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Glyph(if (page == Page.TODAY) Mark.CARDS else Mark.BOOK, color, 24)
+                    Text(page.label, fontSize = 12.sp, color = color, fontWeight = Heavy)
+                }
             }
         }
     }

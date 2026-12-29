@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.graphics.BitmapFactory
+import android.graphics.Bitmap
+import android.util.LruCache
 import android.net.Uri
 import android.os.Bundle
 import android.os.Process
@@ -24,15 +26,17 @@ private const val SIGNER = "ab1fc83b71bc0740ca41d31f65e35675ee38ff9550b45e8c2ecd
 private val source = Uri.parse("content://$SOURCE/v1")
 
 /** Local cards stay in this database. Linked cards have exactly one owner and one schedule. */
-class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 1) {
+class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE cards (
           id TEXT PRIMARY KEY, lang TEXT NOT NULL, word TEXT NOT NULL, answer TEXT NOT NULL,
           line TEXT NOT NULL, translation TEXT NOT NULL, saved INTEGER NOT NULL, reviewed INTEGER DEFAULT 0,
           weak INTEGER DEFAULT 0, due INTEGER DEFAULT 0, good INTEGER DEFAULT 1, easy INTEGER DEFAULT 4,
-          backDue INTEGER DEFAULT 0, backGood INTEGER DEFAULT 1, backEasy INTEGER DEFAULT 4)""")
+          backDue INTEGER DEFAULT 0, backGood INTEGER DEFAULT 1, backEasy INTEGER DEFAULT 4, known INTEGER NOT NULL DEFAULT 0)""")
     }
-    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 2) db.execSQL("ALTER TABLE cards ADD COLUMN known INTEGER NOT NULL DEFAULT 0")
+    }
 
     fun save(lang: String, word: String, answer: String, line: String, translation: String, edit: Card?) {
         val record = ContentValues().apply {
@@ -76,11 +80,13 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                 add(Card(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
                     saved = c.getLong(6), reviewed = c.getLong(7), weak = c.getInt(8) != 0,
                     forward = Schedule(c.getLong(9), c.getInt(10), c.getInt(11)),
-                    reverse = Schedule(c.getLong(12), c.getInt(13), c.getInt(14)), local = true))
+                    reverse = Schedule(c.getLong(12), c.getInt(13), c.getInt(14)), local = true, known = c.getInt(15) != 0))
             }
         }
     }
 
+    var canAct = false
+        private set
     var canAsk = false
         private set
     var canLearn = false
@@ -108,19 +114,88 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             putStringArrayList("history", ArrayList(history.takeLast(8)))
             // Send the framework receiver rather than the private subclass. The
             // other process cannot load classes defined by this application.
-            val parcel = Parcel.obtain()
-            try {
-                callback.writeToParcel(parcel, 0)
-                parcel.setDataPosition(0)
-                putParcelable("reply", ResultReceiver.CREATOR.createFromParcel(parcel))
-            } finally {
-                parcel.recycle()
-            }
+            putParcelable("reply", callback.remote())
         }
         return app.contentResolver.acquireContentProviderClient(source)?.use { client ->
             if (client.call("v1.ask", question, args)?.getBoolean("accepted") != true) return@use null
             withTimeoutOrNull(50_000) { result.await() }
         }
+    }
+
+    class Changed : Exception()
+
+    private fun Card.request(action: String) = Bundle().apply {
+        putString("action", action)
+        putLong("saved", saved)
+        putString("answer", meaning)
+        putString("target", target)
+        putBoolean("known", known)
+    }
+
+    private fun send(card: Card, data: Bundle) {
+        check(!card.local && canAct && linked())
+        if (app.contentResolver.call(source, "v1.action", card.id, data)?.getBoolean("ok") != true) throw Changed()
+    }
+
+    fun illustrate(card: Card) = send(card, card.request("picture"))
+
+    fun toggleKnown(card: Card) {
+        if (!card.local) return send(card, card.request("known"))
+        val record = ContentValues().apply { put("known", !card.known) }
+        if (writableDatabase.update("cards", record, "id=? AND saved=? AND known=?",
+                arrayOf(card.id, card.saved.toString(), if (card.known) "1" else "0")) != 1) throw Changed()
+    }
+
+    fun editMeanings(card: Card, rows: List<Meaning>) {
+        require(rows.size == 1 || rows.validSplit())
+        val primary = rows.first().text.trim()
+        require(primary.isNotEmpty())
+        val extra = rows.drop(1)
+        if (!card.local) return send(card, card.request("edit").apply {
+            putString("primary", primary)
+            putStringArrayList("more", ArrayList(extra.flatMap {
+                listOf(it.text.trim(), it.example.trim(), it.translation.trim())
+            }))
+        })
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            if (extra.isNotEmpty()) {
+                val existing = loadLocal().filter { it.lang == card.lang && it.id != card.id &&
+                    it.word.normalize() == card.word.normalize() }.map { it.meaning.normalize() }
+                if (rows.any { it.text.normalize() in existing }) throw AlreadySaved()
+            }
+            val record = ContentValues().apply { put("answer", primary) }
+            if (db.update("cards", record, "id=? AND saved=? AND answer=?",
+                    arrayOf(card.id, card.saved.toString(), card.meaning)) != 1) throw Changed()
+            extra.forEach { save(card.lang, card.word, it.text, it.example, it.translation, null) }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    suspend fun suggestions(card: Card): List<Meaning> {
+        val result = CompletableDeferred<List<Meaning>>()
+        val callback = object : ResultReceiver(null) {
+            override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
+                val options = resultData?.getStringArrayList("options").orEmpty()
+                result.complete(options.chunked(3).filter { it.size == 3 }.map { Meaning(it[0], it[1], it[2]) })
+            }
+        }
+        check(!card.local && canAct && linked())
+        return app.contentResolver.acquireContentProviderClient(source)?.use { client ->
+            val data = card.request("suggest").apply { putParcelable("reply", callback.remote()) }
+            if (client.call("v1.action", card.id, data)?.getBoolean("ok") != true) return@use emptyList()
+            withTimeoutOrNull(50_000) { result.await() }
+        }.orEmpty()
+    }
+
+    private fun ResultReceiver.remote(): ResultReceiver {
+        val parcel = Parcel.obtain()
+        return try {
+            writeToParcel(parcel, 0)
+            parcel.setDataPosition(0)
+            ResultReceiver.CREATOR.createFromParcel(parcel)
+        } finally { parcel.recycle() }
     }
 
     class AlreadySaved : Exception()
@@ -138,10 +213,12 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
     }
 
     fun loadLinked(): List<Card> = buildList {
+        canAct = false
         canAsk = false
         canLearn = false
         if (!linked()) return@buildList
-        checkNotNull(app.contentResolver.query(source, null, null, null, null)).use { c ->
+        checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
+            canAct = c.extras.getBoolean("actions")
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
@@ -150,18 +227,30 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             while (c.moveToNext()) {
                 add(Card(text("key"), text("lang"), text("prompt"), text("answer"),
                     text("line"), text("translation"), text("form"), text("reading"), text("cue"),
-                    text("hint"), text("title"), text("target"), time("picture").takeIf { it > 0 },
+                    text("hint"), text("title"), text("target"), time("picture").takeIf { it != 0L },
                     time("saved"), time("reviewed"), number("again") != 0,
                     Schedule(time("due"), number("good"), number("easy")),
-                    Schedule(time("backDue"), number("backGood"), number("backEasy"))))
+                    Schedule(time("backDue"), number("backGood"), number("backEasy")),
+                    known = canAct && number("known") != 0, artState = if (canAct) text("artState") else ""))
             }
         }
     }
 
-    fun picture(id: Long) = runCatching {
-        if (!linked()) null else app.contentResolver.openInputStream(Uri.parse("content://$SOURCE/picture/$id"))
-            ?.use { BitmapFactory.decodeStream(it) }
-    }.getOrNull()
+    private val thumbnails = object : LruCache<Long, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
+    }
+
+    fun picture(id: Long, thumbnail: Boolean = false): Bitmap? {
+        if (thumbnail) thumbnails.get(id)?.let { return it }
+        val image = runCatching {
+            if (!linked()) return null
+            val options = BitmapFactory.Options().apply { inSampleSize = if (thumbnail) 4 else 1 }
+            app.contentResolver.openInputStream(Uri.parse("content://$SOURCE/picture/$id"))
+                ?.use { BitmapFactory.decodeStream(it, null, options) }
+        }.getOrNull()
+        if (thumbnail && image != null) thumbnails.put(id, image)
+        return image
+    }
 
     fun grade(card: Card, back: Boolean, grade: Grade): Card? {
         val prev = card.schedule(back)
@@ -178,7 +267,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                     put("reviewed", now)
                 }
             }
-            val updated = writableDatabase.update("cards", record, "id=? AND saved=? AND $field=?",
+            val updated = writableDatabase.update("cards", record, "id=? AND saved=? AND known=0 AND $field=?",
                 arrayOf(card.id, card.saved.toString(), prev.due.toString()))
             return if (updated == 1) card.updated(back, next, now, grade) else null
         }

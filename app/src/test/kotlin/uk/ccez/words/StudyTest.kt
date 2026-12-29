@@ -24,7 +24,11 @@ class StudyTest {
         assertEquals(345_600_010, back.reverse.due)
         assertEquals(10, back.reverse.good)
         assertEquals(13, back.reverse.easy)
-        assertEquals(listOf(back), listOf(back, second).eligible(Mode.WEAK, 10))
+        assertEquals(listOf(back), listOf(back, second).libraryCards("", true))
+        for (grade in listOf(Grade.GOOD, Grade.EASY)) {
+            val done = back.updated(false, back.forward.next(grade, 600_010), 600_010, grade)
+            assertTrue(listOf(done).libraryCards("", true).isEmpty())
+        }
         assertEquals(Schedule(), second.forward)
     }
 
@@ -39,13 +43,55 @@ class StudyTest {
     }
 
     @Test fun quizSchedulesAreIndependentAndRespectTheFullRound() {
-        val all = questions.due("fr", Mode.FRIENDS, emptyMap(), 100)
+        val all = questions.due("fr", emptyMap(), 100)
         val times = all.associate { it.id to Schedule().next(if (it == all.first()) Grade.AGAIN else Grade.GOOD, 100) }
-        assertTrue(questions.due("fr", Mode.FRIENDS, times, 600_099).isEmpty())
-        assertEquals(listOf(all.first()), questions.due("fr", Mode.FRIENDS, times, 600_100))
-        assertEquals(10, questions.due("fr", Mode.FRIENDS, times, 86_400_100).size)
-        assertEquals(10, questions.due("de", Mode.FRIENDS, times, 101).size)
-        assertEquals(10, questions.due("fr", Mode.GRAMMAR, times, 101).size)
+        assertTrue(questions.due("fr", times, 600_099).isEmpty())
+        assertEquals(listOf(all.first()), questions.due("fr", times, 600_100))
+        assertEquals(10, questions.due("fr", times, 86_400_100).size)
+        assertEquals(10, questions.due("de", times, 101).size)
+        assertEquals("quiz:fr:GRAMMAR:" + all.first().prompt, all.first().id)
+    }
+
+    @Test fun libraryCombinesSearchWithAgainAndOrdersByDue() {
+        val later = card.copy(weak = true, forward = Schedule(100))
+        val earlier = card.copy(id = "b", weak = true, forward = Schedule(1))
+        val deck = listOf(card, later, earlier)
+        assertEquals(listOf(earlier, later), deck.libraryCards("epave", true))
+        assertEquals(deck, deck.libraryCards("rouillee", false))
+        assertEquals(emptyList<Card>(), deck.libraryCards("nuage", true))
+    }
+
+    @Test fun contextKeepsTheAnswerOffTheFront() {
+        assertEquals(card.line, card.contextLine())
+        assertEquals("une épave", card.copy(cue = "une épave").contextLine())
+        assertEquals("", card.copy(line = card.meaning).contextLine())
+        assertEquals("", card.copy(translation = card.line).contextLine())
+        assertEquals("", card.copy(line = card.word).contextLine())
+    }
+
+    @Test fun usageNotesOnlyMatchTheRightSenseAndLanguages() {
+        val rental = Card("l", "fr", "la location", "rental")
+        assertNotNull(rental.usageNote())
+        assertNull(rental.copy(meaning = "booking").usageNote())
+        assertNull(rental.copy(lang = "de").usageNote())
+        assertNull(rental.copy(target = "es").usageNote())
+        assertNotNull(Card("b", "de", "bekommen", "receive").usageNote())
+    }
+
+    @Test fun knownCardsStaySearchableButLeaveBothQueuesAndAgain() {
+        val known = card.copy(known = true, weak = true)
+        val deck = listOf(known)
+        assertEquals(deck, deck.libraryCards("wreck", false))
+        assertTrue(deck.libraryCards("", true).isEmpty())
+        for (mode in listOf(Mode.DAILY, Mode.REVERSE)) assertTrue(deck.eligible(mode, Long.MAX_VALUE).isEmpty())
+    }
+
+    @Test fun splitOnlyOnExplicitSeparatorsAndRequireDistinctMeanings() {
+        assertEquals(listOf(Meaning("to overhaul"), Meaning("to recast")), "to overhaul; to recast".initialMeanings())
+        assertTrue("to overhaul; to recast".initialMeanings().validSplit())
+        assertFalse("to overhaul, to reform".initialMeanings().validSplit())
+        assertFalse("to overhaul; Overhaul".initialMeanings().validSplit())
+        assertFalse(listOf(Meaning("overhaul"), Meaning("recast", translation = "no source")).validSplit())
     }
 
     @Test fun searchIsMorePermissiveThanGrading() {
@@ -55,7 +101,7 @@ class StudyTest {
     }
 
     @Test fun questionsHaveTwoDistinctChoicesAndExamples() {
-        assertEquals(40, questions.map { it.card.id }.distinct().size)
+        assertEquals(20, questions.map { it.card.id }.distinct().size)
         for (q in questions) {
             assertNotEquals(q.answer.normalize(), q.distractor.normalize())
             assertTrue(q.reason.isNotBlank() && q.contrast.isNotBlank())
@@ -63,11 +109,9 @@ class StudyTest {
             assertNotEquals(q.example, q.translation)
             assertNotEquals(q.reason, q.contrast)
             assertTrue(q.lesson(q.distractor).contains("Learner chose: " + q.distractor))
-            if (q.mode == Mode.GRAMMAR) {
-                assertTrue(q.prompt.contains("____"))
-                assertFalse(q.card.line.contains("____"))
-                assertTrue(q.card.line.contains(q.answer))
-            }
+            assertTrue(q.prompt.contains("____"))
+            assertFalse(q.card.line.contains("____"))
+            assertTrue(q.card.line.contains(q.answer))
         }
     }
 }

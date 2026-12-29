@@ -17,12 +17,6 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -38,13 +32,13 @@ import kotlinx.coroutines.withContext
         Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(if (mode == Mode.DAILY) "Daily review" else "${model.count} today", fontWeight = Heavy,
                 fontSize = 15.sp, color = Muted, modifier = Modifier.weight(1f))
-            Text("${minOf(session.index + 1, session.rounds.size)} / ${session.rounds.size}", color = mode.color,
-                fontSize = 15.sp, fontWeight = Heavy)
+            Text("${minOf(session.index + 1, session.rounds.size)} / ${session.rounds.size}", color = Muted,
+                fontSize = 14.sp, fontWeight = Heavy)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             session.rounds.indices.forEach { i ->
                 val ratio = (progress * session.rounds.size - i).coerceIn(0f, 1f)
-                Box(Modifier.weight(1f).height(5.dp).clip(CircleShape).background(
+                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(
                     if (session.index == i) mode.color.copy(.45f) else Raised)) {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(mode.color))
                 }
@@ -59,7 +53,9 @@ import kotlinx.coroutines.withContext
             }, label = "next card") { s ->
             val round = s.current
             if (round == null) Finished(s)
-            else key(round.card.id, s.mode, s.index) { Review(s, round) }
+            else key(round.card.id, s.mode, s.index) {
+                if (round.quiz != null) Grammar(s, round, round.quiz) else Review(s, round)
+            }
         }
     }
 }
@@ -67,151 +63,137 @@ import kotlinx.coroutines.withContext
 @Composable private fun Review(s: Session, round: Round) {
     val model = LocalStudy.current
     val card = round.card
-    val mode = s.mode
-    val quiz = round.quiz
-    val back = mode == Mode.REVERSE
-    val answer = card.meaning
-    val front = when (mode) {
-        Mode.REVERSE -> card.meaning
-        Mode.DAILY, Mode.WEAK -> card.cue.ifBlank { card.word }
-        else -> card.word
+    val back = s.mode == Mode.REVERSE
+    val color = s.mode.color
+    val speak = LocalSpeak.current
+    val revealed = s.revealed
+    var editing by rememberSaveable { mutableStateOf(false) }
+    val ms = if (model.motion) 220 else 0
+    val scroll = rememberScrollState()
+    LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
+    Column(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val viewHeight = maxHeight
+            Column(Modifier.fillMaxWidth()
+                .then(if (!revealed && !editing) Modifier.press("Show answer") { model.reveal(s) } else Modifier)
+                .verticalScroll(scroll).heightIn(min = viewHeight).padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.Center) {
+                // The image isn't requested until the answer is visible, even for reverse recall.
+                if (revealed && !editing && card.image != null) {
+                    Picture(card.image, Modifier.padding(bottom = 15.dp).heightIn(max = minOf(195.dp, viewHeight * .42f)))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading(if (back) card.meaning else card.word) }
+                    if (!editing) {
+                        if (!back || revealed) Tool(Mark.AUDIO, "Pronounce", color) { speak(card.word, card.lang) }
+                        CardActions(card, edit = { model.reveal(s); editing = true })
+                    }
+                }
+                if (editing) EditMeaning(card) { editing = false }
+                else AnimatedVisibility(revealed, enter = expandVertically(tween(ms)) + fadeIn(tween(ms))) {
+                    Column {
+                        Text(if (back) card.word else card.meaning, color = color, fontSize = 23.sp,
+                            lineHeight = 28.sp, fontWeight = Heavy)
+                        if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                    }
+                }
+                PictureStatus(card)
+                if (!editing) {
+                    if (!back || revealed) Example(card, color, revealed)
+                    if (revealed) Notes(card, color)
+                    else Action("Show answer", Modifier.padding(top = 23.dp), fill = color) { model.reveal(s) }
+                }
+            }
+        }
+        if (revealed && !editing) Grades(s, card.schedule(back))
     }
-    var revealed by rememberSaveable { mutableStateOf(false) }
+}
+
+@Composable private fun Grades(s: Session, schedule: Schedule) {
+    val model = LocalStudy.current
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Grade.entries.forEach { grade ->
+            val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
+            val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
+            val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
+            val accent = grade == Grade.GOOD
+            Column(Modifier.weight(1f).clip(RoundedCornerShape(17.dp))
+                .background(if (accent) s.mode.color.copy(.21f) else Raised)
+                .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
+                    model.finish(s, grade != Grade.AGAIN, grade)
+                }.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(name, fontWeight = Heavy, fontSize = 16.sp, color = if (accent) s.mode.color else Ink)
+                Text(interval, color = Muted, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
+@Composable private fun Grammar(s: Session, round: Round, quiz: Question) {
+    val model = LocalStudy.current
+    val speak = LocalSpeak.current
+    val buzz = feedback()
+    val color = s.mode.color
+    val ms = if (model.motion) 210 else 0
     var showChat by rememberSaveable { mutableStateOf(false) }
     var choicesReady by rememberSaveable { mutableStateOf(false) }
-    if (quiz != null && !revealed && !choicesReady) LaunchedEffect(quiz.id) {
+    var input by rememberSaveable { mutableStateOf("") }
+    val answered = input.isNotEmpty()
+    val correct = input == quiz.answer
+    val scroll = rememberScrollState()
+    if (!answered && !choicesReady) LaunchedEffect(quiz.id) {
         delay(3_000)
         choicesReady = true
     }
-    var input by rememberSaveable { mutableStateOf("") }
-    val accurate = input == answer
-    val speak = LocalSpeak.current
-    val buzz = feedback()
-    val speed = if (model.motion) 240 else 0
-    val scroll = rememberScrollState()
-    val fraction by animateFloatAsState(if (revealed) 1f else 0f, tween(speed), label = "reveal")
-    LaunchedEffect(revealed) {
-        if (revealed && scroll.value > 0) scroll.scrollTo(0)
-    }
-    val color = mode.color
+    LaunchedEffect(answered) { if (answered) scroll.scrollTo(0) }
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(30.dp))
-            .background(Brush.verticalGradient(listOf(lerp(Panel, color, .055f), Panel)))
-            .drawWithCache {
-                val span = minOf(size.width * .40f, size.height * .30f)
-                val origin = Offset(size.width - span * .26f, size.height - span * .31f)
-                val radius = CornerRadius(span * .16f)
-                onDrawBehind {
-                    if (quiz == null && fraction < 1f) {
-                        repeat(4) { i ->
-                            rotate(-25f + i * 14 + fraction * 18f, origin) {
-                                drawRoundRect(color.copy(alpha = .085f * (1f - fraction)),
-                                    origin - Offset(span * .52f, span * .84f), Size(span, span * 1.35f), radius,
-                                    style = Stroke(2.dp.toPx()))
-                            }
-                        }
-                    }
-                }
-            }
-            .then(if (!revealed && quiz == null) Modifier.press("Show answer") { revealed = true } else Modifier)
-            .verticalScroll(scroll).padding(horizontal = 21.dp, vertical = 18.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Tag(when {
-                    quiz != null && revealed -> if (accurate) "Correct" else "Best match"
-                    quiz != null -> if (mode == Mode.GRAMMAR) "Choose the form" else "Choose the meaning"
-                    back -> language(card.target) + " → " + language(card.lang)
-                    else -> language(card.lang) + " → " + language(card.target)
-                }, color)
+        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(Panel)
+            .verticalScroll(scroll).padding(20.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Tag(when { !answered -> "Choose the form"; correct -> "Correct"; else -> "Best match" }, color)
                 Spacer(Modifier.weight(1f))
-                if (revealed && quiz != null && model.canAsk) Tool(Mark.CHAT, "Ask a question", color) { showChat = true }
-                if ((!back || revealed) && (mode != Mode.GRAMMAR || revealed)) {
-                    Tool(Mark.AUDIO, "Pronounce", color) {
-                        speak(if (mode == Mode.GRAMMAR) card.line else card.word, card.lang)
+                if (answered) {
+                    if (model.canAsk) Tool(Mark.CHAT, "Ask a question", color) { showChat = true }
+                    Tool(Mark.AUDIO, "Pronounce", color) { speak(quiz.example, quiz.lang) }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            if (answered) {
+                val at = quiz.prompt.indexOf("____")
+                Sentence(round.card, color, at until at + quiz.answer.length, large = true)
+            } else Heading(quiz.prompt)
+            Text(quiz.translation, Modifier.padding(top = 10.dp), color = Muted, fontSize = 17.sp, lineHeight = 24.sp)
+            Spacer(Modifier.height(22.dp))
+            if (!answered) {
+                if (!choicesReady) Action("Show choices", fill = Raised, touch = Touch.TICK) { choicesReady = true }
+                else round.choices.forEach { choice ->
+                    Box(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(Raised).press(touch = Touch.SILENT) {
+                            if (input.isNotEmpty()) return@press
+                            input = choice
+                            val right = choice == quiz.answer
+                            model.answer(quiz, right)
+                            buzz(if (right) Touch.DONE else Touch.MISS)
+                        }.padding(17.dp)) {
+                        Text(choice, fontSize = 18.sp, fontWeight = Heavy, color = Ink)
                     }
                 }
             }
-            val inset = if (quiz == null && front.length < 64) 82f else 34f
-            Spacer(Modifier.height((inset - fraction * (inset - 22f)).dp))
-            if (mode == Mode.GRAMMAR && revealed) {
-                val at = front.indexOf("____")
-                Sentence(card, color, at until at + answer.length, large = true)
-            } else if (revealed && front == card.line && front == card.cue) {
-                val at = front.indexOf(card.form, ignoreCase = true)
-                Sentence(card, color, if (at >= 0) at until at + card.form.length else null, large = true)
-            } else Heading(front, if (front == card.cue) card.word else "", color)
-            if (mode == Mode.GRAMMAR)
-                Text(card.translation, Modifier.padding(top = 10.dp), color = Muted, fontSize = 17.sp, lineHeight = 24.sp)
-            if (!revealed && quiz != null) {
-                Spacer(Modifier.height(26.dp))
-                if (!choicesReady) {
-                    Action("Show choices", fill = Raised, touch = Touch.TICK) { choicesReady = true }
-                } else {
-                    Column {
-                        round.choices.forEach { choice ->
-                            Box(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                                .background(Raised).press(touch = Touch.SILENT) {
-                                    if (revealed) return@press
-                                    input = choice
-                                    revealed = true
-                                    val correct = choice == answer
-                                    model.answer(quiz, correct)
-                                    buzz(if (correct) Touch.DONE else Touch.MISS)
-                                }.padding(17.dp)) {
-                                Text(choice, fontSize = 18.sp, fontWeight = Heavy, color = Ink)
-                            }
-                        }
-                    }
-                }
-            }
-            AnimatedVisibility(revealed, enter = fadeIn(tween(speed)) + expandVertically(tween(speed)),
-                exit = fadeOut(tween(0))) {
+            AnimatedVisibility(answered, enter = fadeIn(tween(ms)) + expandVertically(tween(ms))) {
                 Column {
-                    Spacer(Modifier.height(10.dp))
-                    if (back) Text(card.word, color = color, fontWeight = Heavy, fontSize = 27.sp, lineHeight = 33.sp)
-                    if (!back && mode != Mode.GRAMMAR) Text(card.meaning, color = color, fontWeight = Heavy, fontSize = 23.sp, lineHeight = 29.sp)
-                    if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
-                    if (mode != Mode.GRAMMAR) Details(card, front, color)
-                    if (quiz != null) {
-                        HorizontalDivider(Modifier.padding(vertical = 15.dp), color = Muted.copy(.17f))
-                        Reason(if (mode == Mode.FRIENDS) "Why" else quiz.answer, quiz.reason, color)
-                        Spacer(Modifier.height(12.dp))
-                        Reason(if (accurate) quiz.distractor else "You chose “${quiz.distractor}”",
-                            quiz.contrast, if (accurate) Muted else Honey)
-                    }
+                    HorizontalDivider(Modifier.padding(bottom = 15.dp), color = Muted.copy(.17f))
+                    Reason(quiz.answer, quiz.reason, color)
+                    Spacer(Modifier.height(12.dp))
+                    Reason(if (correct) quiz.distractor else "You chose “${quiz.distractor}”",
+                        quiz.contrast, if (correct) Muted else Honey)
                 }
             }
         }
-        if (!revealed && quiz == null) {
-            Action("Show answer", fill = color) { revealed = true }
-        } else if (revealed && mode.scheduled) {
-            val schedule = card.schedule(back)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Grade.entries.forEach { grade ->
-                    val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
-                    val tint = when (grade) { Grade.AGAIN -> Honey; Grade.GOOD -> Rose; Grade.EASY -> Mint }
-                    val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
-                    val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(tint.copy(.12f))
-                        .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
-                            model.finish(s, grade != Grade.AGAIN, grade)
-                        }.padding(vertical = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Glyph(when (grade) { Grade.AGAIN -> Mark.AGAIN; Grade.GOOD -> Mark.CHECK; Grade.EASY -> Mark.EASY }, tint, 17)
-                            Text(name, Modifier.padding(start = 4.dp), fontWeight = Heavy, fontSize = 16.sp, color = tint)
-                        }
-                        Text(interval, color = Muted, fontSize = 14.sp)
-                    }
-                }
-            }
-        } else if (revealed) {
-            Action(if (s.index + 1 == s.rounds.size) "Finish" else "Next", fill = color, touch = Touch.DONE) {
-                model.finish(s, if (mode == Mode.WEAK) true else accurate)
-            }
+        if (answered) Action(if (s.index + 1 == s.rounds.size) "Finish" else "Next", fill = color, touch = Touch.DONE) {
+            model.finish(s, correct)
         }
     }
-    if (quiz != null && revealed && model.canAsk) {
-        DrillChat(quiz, input, showChat) { showChat = false }
-    }
+    if (answered && model.canAsk) DrillChat(quiz, input, showChat) { showChat = false }
 }
 
 @Composable private fun Reason(choice: String, text: String, tint: Color) {
@@ -225,7 +207,7 @@ import kotlinx.coroutines.withContext
         text.length > 38 -> 26
         text.length > 17 -> 31
         text.length > 12 -> 36
-        else -> 42
+        else -> 39
     }
     Text(highlight(text, form, color), fontSize = size.sp, lineHeight = (size * 1.18f).sp,
         color = Ink, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
@@ -238,29 +220,50 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
         addStyle(SpanStyle(color = color, fontWeight = Heavy), at, at + form.length)
 }
 
-@Composable fun Details(card: Card, front: String, tint: Color) {
-    val model = LocalStudy.current
-    if (card.image != null) {
-        val image by produceState<Bitmap?>(null, card.image) {
-            value = withContext(Dispatchers.IO) { model.store.picture(card.image) }
+@Composable internal fun Picture(id: Long, modifier: Modifier = Modifier, thumbnail: Boolean = false) {
+    val store = LocalStudy.current.store
+    key(id, thumbnail) {
+        var failed by remember { mutableStateOf(false) }
+        val image by produceState<Bitmap?>(null) {
+            value = withContext(Dispatchers.IO) { store.picture(id, thumbnail) }
+            failed = value == null
         }
-        image?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxWidth().padding(top = 15.dp)
-                .heightIn(max = 176.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
+        val shape = if (thumbnail) modifier else modifier.fillMaxWidth().aspectRatio(16f / 9)
+            .clip(RoundedCornerShape(19.dp))
+        val motion = LocalStudy.current.motion
+        val alpha by animateFloatAsState(if (image == null) 0f else 1f,
+            tween(if (motion) 170 else 0), label = "illustration")
+        if (!failed) Box(shape.background(Panel)) {
+            image?.let { Image(it.asImageBitmap(), null, Modifier.matchParentSize(), alpha = alpha,
+                contentScale = if (thumbnail || it.width * 10 >= it.height * 16) ContentScale.Crop else ContentScale.Fit) }
         }
     }
-    if ((card.line.isNotBlank() && front != card.line) || card.translation.isNotBlank() || card.hook.isNotBlank() || card.title.isNotBlank()) {
-        HorizontalDivider(Modifier.padding(vertical = 20.dp), color = Muted.copy(.17f))
-    }
-    if (card.line.isNotBlank() && front != card.line) {
-        val at = card.line.indexOf(card.form, ignoreCase = true)
-        Sentence(card, tint, if (at >= 0 && card.form.isNotEmpty()) at until at + card.form.length else null)
-    }
-    if (card.translation.isNotBlank()) {
-        Text(card.translation, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 23.sp, color = Muted)
+}
+
+@Composable fun Example(card: Card, tint: Color, revealed: Boolean = true) {
+    val line = card.contextLine()
+    if (line.isBlank()) return
+    val form = card.form.takeIf { it.isNotBlank() && line.contains(it, ignoreCase = true) } ?: card.word
+    Spacer(Modifier.height(13.dp))
+    if (revealed) {
+        val at = line.indexOf(form, ignoreCase = true)
+        val example = if (line == card.line) card else card.copy(line = line, translation = "")
+        Sentence(example, tint, if (at >= 0 && form.isNotEmpty()) at until at + form.length else null)
+        if (example.translation.isNotBlank()) {
+            Text(example.translation, Modifier.padding(top = 7.dp), fontSize = 16.sp, lineHeight = 23.sp, color = Muted)
+        }
+    } else Text(highlight(line, form, tint), color = Ink, fontSize = 19.sp, lineHeight = 26.sp)
+}
+
+@Composable fun Notes(card: Card, tint: Color) {
+    card.usageNote()?.let { note ->
+        Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            Glyph(Mark.COMPARE, tint, 19)
+            Text(note.explanation, color = Ink, fontSize = 16.sp, lineHeight = 22.sp)
+        }
     }
     if (card.hook.isNotBlank()) Text(card.hook, Modifier.padding(top = 14.dp), color = Ink, fontSize = 16.sp, lineHeight = 23.sp)
-    if (card.title.isNotBlank()) Text(card.title, Modifier.padding(top = 18.dp), color = Muted, fontSize = 13.sp)
+    if (card.title.isNotBlank()) Text(card.title, Modifier.padding(top = 14.dp), color = Muted, fontSize = 13.sp)
 }
 
 @Composable private fun Finished(s: Session) {
@@ -274,12 +277,13 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
         Text("Round complete", color = Ink, fontSize = 29.sp, fontWeight = Heavy)
         Text(when {
             s.mode.scheduled -> "${s.rounds.size} reviewed · $more due"
-            s.mode == Mode.WEAK -> "${s.rounds.size} practiced"
             else -> "${s.correct} of ${s.rounds.size} correct"
         }, color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp, bottom = 32.dp))
         model.nextReview(s.mode)?.let { Text("Next review ${it.lowercase()}", color = tint, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp)) }
-        if (more > 0) Action(if (s.mode.scheduled || s.mode.exercise) "Next round" else "Practice again", fill = tint) { model.start(s.mode) }
-        Spacer(Modifier.height(10.dp))
-        Action("All drills", fill = Raised) { model.exit(); model.page = Page.PRACTICE }
+        if (more > 0) Action("Next round", fill = tint) { model.start(s.mode) }
+        if (s.mode != Mode.DAILY) {
+            Spacer(Modifier.height(10.dp))
+            Action("Back to Today", fill = Raised) { model.exit() }
+        }
     }
 }

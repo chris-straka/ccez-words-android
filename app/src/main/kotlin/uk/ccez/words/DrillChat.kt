@@ -35,7 +35,7 @@ import kotlinx.coroutines.withContext
         val buzz = feedback()
         val focus = remember { FocusRequester() }
         val scroll = rememberScrollState()
-        val tint = quiz.mode.color
+        val tint = Mode.GRAMMAR.color
         fun send() {
             val text = draft.trim()
             if (pending != null || text.isBlank()) return

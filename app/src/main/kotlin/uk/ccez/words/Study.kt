@@ -9,14 +9,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Page { TODAY, PRACTICE, LIBRARY }
+enum class Page(val label: String) { TODAY("Today"), LIBRARY("Library") }
 
 data class Round(val card: Card, val quiz: Question? = null, val choices: List<String> = emptyList())
 
-data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, val correct: Int = 0) {
+data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, val correct: Int = 0, val revealed: Boolean = false) {
     val current get() = rounds.getOrNull(index)
     val done get() = current == null
-    fun step(right: Boolean) = copy(index = index + 1, correct = correct + if (right) 1 else 0)
+    fun step(right: Boolean) = copy(index = index + 1, revealed = false, correct = correct + if (right) 1 else 0)
 }
 
 class Study(app: Application) : AndroidViewModel(app) {
@@ -45,6 +45,8 @@ class Study(app: Application) : AndroidViewModel(app) {
     private var revision = 0
     var canLearn by mutableStateOf(false)
         private set
+    var canAct by mutableStateOf(false)
+        private set
     var canAsk by mutableStateOf(false)
         private set
     private val times = mutableStateMapOf<String, Schedule>().apply {
@@ -61,8 +63,10 @@ class Study(app: Application) : AndroidViewModel(app) {
     }
 
     fun nextReview(mode: Mode): String? {
-        val due = questions.filter { it.lang == lang && it.mode == mode }
-            .minOfOrNull { times[it.id]?.due ?: 0L } ?: return null
+        val due = when (mode) {
+            Mode.GRAMMAR -> questions.filter { it.lang == lang }.minOfOrNull { times[it.id]?.due ?: 0L }
+            else -> deck.minOfOrNull { it.schedule(mode == Mode.REVERSE).due }
+        } ?: return null
         if (due <= clock) return null
         val min = (due - clock + 59_999) / 60_000
         return when {
@@ -72,7 +76,8 @@ class Study(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    val deck get() = cards.filter { it.lang == lang }
+    val library get() = cards.filter { it.lang == lang }
+    val deck get() = library.filterNot { it.known }
     val options get() = (cards.map { it.lang }.distinct() + languages + lang).distinct()
     private fun today() = "$lang-${LocalDate.now()}"
 
@@ -103,6 +108,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                 val local = withContext(Dispatchers.IO) { store.loadLocal() }
                 val other = withContext(Dispatchers.IO) { runCatching { store.loadLinked() } }
                 if (revision != ticket) return@launch
+                canAct = other.isSuccess && store.canAct
                 canAsk = other.isSuccess && store.canAsk
                 canLearn = other.isSuccess && store.canLearn
                 if (other.isFailure) error = "Linked cards unavailable"
@@ -116,7 +122,8 @@ class Study(app: Application) : AndroidViewModel(app) {
                     val candidates = deck.eligible(s.mode, now).associateBy { it.id }
                     val next = s.rounds.drop(s.index).mapNotNull { candidates[it.card.id]?.let(::Round) }
                     if (next.isEmpty()) return null
-                    return s.copy(rounds = s.rounds.take(s.index) + next)
+                    return s.copy(rounds = s.rounds.take(s.index) + next,
+                        revealed = s.revealed && s.current?.card?.id == next.first().card.id)
                 }
                 daily = reconcile(daily)?.takeUnless { it.done && deck.eligible(Mode.DAILY, now).isNotEmpty() }
                 session = reconcile(session)
@@ -129,17 +136,17 @@ class Study(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun available(mode: Mode): Int = if (mode.exercise) questions.due(lang, mode, times, clock).size
+    fun available(mode: Mode): Int = if (mode.exercise) questions.due(lang, times, clock).size
         else deck.eligible(mode, clock).size
 
     private fun make(mode: Mode): Session? {
         val rounds = if (mode.exercise) {
-            questions.due(lang, mode, times, clock).shuffled().sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.map {
+            questions.due(lang, times, clock).shuffled().sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.map {
                 Round(it.card, it, listOf(it.answer, it.distractor).shuffled())
             }
         } else {
             val pool = deck.eligible(mode, clock)
-            (if (mode.scheduled) pool else pool.shuffled()).take(limit).map { Round(it) }
+            pool.take(limit).map { Round(it) }
         }
         return if (rounds.isEmpty()) null else Session(mode, rounds.take(limit))
     }
@@ -152,6 +159,12 @@ class Study(app: Application) : AndroidViewModel(app) {
             session = null
             daily = make(mode)
         } else session = make(mode)
+    }
+
+    fun reveal(s: Session) {
+        if (s == (session ?: daily) && !busy) {
+            if (session != null) session = s.copy(revealed = true) else daily = s.copy(revealed = true)
+        }
     }
 
     fun exit() { if (!busy) session = null }
@@ -199,8 +212,11 @@ class Study(app: Application) : AndroidViewModel(app) {
                 busy = false
                 refresh()
             } catch (_: DeckStore.AlreadySaved) {
-                close()
                 error = "Already in your deck"
+            } catch (_: DeckStore.Changed) {
+                busy = false
+                refresh()
+                error = "Card changed or duplicate meaning"
             } catch (_: Exception) {
                 error = "Couldn’t save this card"
             } finally { busy = false }
