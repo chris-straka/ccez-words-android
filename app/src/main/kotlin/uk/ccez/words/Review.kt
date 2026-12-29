@@ -27,24 +27,15 @@ import kotlinx.coroutines.withContext
     val model = LocalStudy.current
     val mode = session.mode
     val ms = if (model.motion) 260 else 0
-    val progress by animateFloatAsState(session.index.toFloat() / session.rounds.size, tween(ms), label = "progress")
-    Column(Modifier.fillMaxSize().padding(bottom = 10.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (mode == Mode.DAILY) "Daily review" else "${model.count} today", fontWeight = Heavy,
-                fontSize = 15.sp, color = Muted, modifier = Modifier.weight(1f))
-            Text("${minOf(session.index + 1, session.rounds.size)} / ${session.rounds.size}", color = Muted,
-                fontSize = 14.sp, fontWeight = Heavy)
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            session.rounds.indices.forEach { i ->
-                val ratio = (progress * session.rounds.size - i).coerceIn(0f, 1f)
-                Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(
-                    if (session.index == i) mode.color.copy(.45f) else Raised)) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(ratio).background(mode.color))
-                }
+    Column(Modifier.fillMaxSize().padding(top = 10.dp, bottom = 14.dp)) {
+        if (session.mode.exercise) {
+            Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${model.count} today", fontWeight = Heavy, fontSize = 15.sp, color = Muted,
+                    modifier = Modifier.weight(1f))
+                Text("${minOf(session.index + 1, session.rounds.size)} / ${session.rounds.size}",
+                    color = mode.color, fontSize = 14.sp, fontWeight = Heavy)
             }
         }
-        Spacer(Modifier.height(18.dp))
         AnimatedContent(session, modifier = Modifier.weight(1f).fillMaxWidth(),
             contentKey = { Triple(it.mode, it.index, it.current?.card?.id) },
             transitionSpec = {
@@ -71,16 +62,21 @@ import kotlinx.coroutines.withContext
     val ms = if (model.motion) 220 else 0
     val scroll = rememberScrollState()
     LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
-    Column(Modifier.fillMaxSize()) {
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-            val viewHeight = maxHeight
-            Column(Modifier.fillMaxWidth()
-                .then(if (!revealed && !editing) Modifier.press("Show answer") { model.reveal(s) } else Modifier)
-                .verticalScroll(scroll).heightIn(min = viewHeight).padding(vertical = 8.dp),
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val cardHeight = minOf(380.dp, maxHeight * .62f)
+        val imageHeight = minOf(195.dp, maxHeight * .35f)
+        val shape = RoundedCornerShape(28.dp)
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.weight(1f, fill = false).fillMaxWidth()
+                .then(if (!revealed && !editing) Modifier.press("Reveal answer") { model.reveal(s) } else Modifier)
+                .clip(shape).background(Brush.verticalGradient(listOf(Panel, color.copy(.035f).compositeOver(Panel))))
+                .border(1.dp, Ink.copy(.045f), shape)
+                .verticalScroll(scroll).heightIn(min = cardHeight)
+                .padding(horizontal = 18.dp, vertical = 22.dp),
                 verticalArrangement = Arrangement.Center) {
                 // The image isn't requested until the answer is visible, even for reverse recall.
                 if (revealed && !editing && card.image != null) {
-                    Picture(card.image, Modifier.padding(bottom = 15.dp).heightIn(max = minOf(195.dp, viewHeight * .42f)))
+                    Picture(card.image, Modifier.padding(bottom = 15.dp).heightIn(max = imageHeight))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.weight(1f)) { Heading(if (back) card.meaning else card.word) }
@@ -101,17 +97,22 @@ import kotlinx.coroutines.withContext
                 if (!editing) {
                     if (!back || revealed) Example(card, color, revealed)
                     if (revealed) Notes(card, color)
-                    else Action("Show answer", Modifier.padding(top = 23.dp), fill = color) { model.reveal(s) }
                 }
             }
+            if (revealed && !editing) {
+                if (s.mode == Mode.ALL) {
+                    Action(if (s.index == s.rounds.lastIndex) "Finish" else "Next", fill = Raised) {
+                        model.finish(s, false)
+                    }
+                } else Grades(s, card.schedule(back))
+            }
         }
-        if (revealed && !editing) Grades(s, card.schedule(back))
     }
 }
 
 @Composable private fun Grades(s: Session, schedule: Schedule) {
     val model = LocalStudy.current
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Grade.entries.forEach { grade ->
             val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
             val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
@@ -137,7 +138,7 @@ import kotlinx.coroutines.withContext
     val ms = if (model.motion) 210 else 0
     var showChat by rememberSaveable { mutableStateOf(false) }
     var choicesReady by rememberSaveable { mutableStateOf(false) }
-    var input by rememberSaveable { mutableStateOf("") }
+    val input = s.choice
     val answered = input.isNotEmpty()
     val correct = input == quiz.answer
     val scroll = rememberScrollState()
@@ -170,9 +171,8 @@ import kotlinx.coroutines.withContext
                     Box(Modifier.padding(bottom = 10.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
                         .background(Raised).press(touch = Touch.SILENT) {
                             if (input.isNotEmpty()) return@press
-                            input = choice
                             val right = choice == quiz.answer
-                            model.answer(quiz, right)
+                            model.answer(s, choice)
                             buzz(if (right) Touch.DONE else Touch.MISS)
                         }.padding(17.dp)) {
                         Text(choice, fontSize = 18.sp, fontWeight = Heavy, color = Ink)
@@ -274,16 +274,18 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
         verticalArrangement = Arrangement.Center) {
         Box(Modifier.size(90.dp).background(tint.copy(.13f), CircleShape), Alignment.Center) { Glyph(Mark.CHECK, tint, 42) }
         Spacer(Modifier.height(22.dp))
-        Text("Round complete", color = Ink, fontSize = 29.sp, fontWeight = Heavy)
+        Text(if (s.mode.exercise) "Round complete" else "Review complete", color = Ink, fontSize = 29.sp, fontWeight = Heavy)
         Text(when {
+            s.mode == Mode.ALL -> "${s.rounds.size} reviewed"
             s.mode.scheduled -> "${s.rounds.size} reviewed · $more due"
             else -> "${s.correct} of ${s.rounds.size} correct"
         }, color = Muted, fontSize = 17.sp, modifier = Modifier.padding(top = 10.dp, bottom = 32.dp))
         model.nextReview(s.mode)?.let { Text("Next review ${it.lowercase()}", color = tint, fontSize = 16.sp, modifier = Modifier.padding(bottom = 10.dp)) }
-        if (more > 0) Action("Next round", fill = tint) { model.start(s.mode) }
-        if (s.mode != Mode.DAILY) {
-            Spacer(Modifier.height(10.dp))
-            Action("Back to Today", fill = Raised) { model.exit() }
+        when {
+            s.mode == Mode.ALL -> Action("Back to Today", fill = Raised) { model.navigate(Page.TODAY, false) }
+            more > 0 -> Action(if (s.mode.exercise) "Next round" else "Continue", fill = tint) { model.restart(s.mode) }
+            s.mode == Mode.DAILY && model.deck.isNotEmpty() ->
+                Action("Review all", fill = Raised) { model.navigate(Page.TODAY, true) }
         }
     }
 }

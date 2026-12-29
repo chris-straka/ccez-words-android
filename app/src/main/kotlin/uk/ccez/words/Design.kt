@@ -62,15 +62,10 @@ enum class Mark(val data: String) {
     DELETE("M3 6H21 M9 6V3H15V6 M6 6L7 21H17L18 6 M10 10V17 M14 10V17"),
 }
 
-val Mode.icon get() = when(this) {
-    Mode.DAILY -> Mark.CARDS
-    Mode.REVERSE -> Mark.REVERSE
-    Mode.GRAMMAR -> Mark.GRAMMAR
-}
 val Mode.color get() = when(this) {
     Mode.REVERSE -> Lilac
     Mode.GRAMMAR -> Sky
-    Mode.DAILY -> Rose
+    Mode.DAILY, Mode.ALL -> Rose
 }
 
 @Composable fun Glyph(icon: Mark, tint: Color = Ink, size: Int = 23) {

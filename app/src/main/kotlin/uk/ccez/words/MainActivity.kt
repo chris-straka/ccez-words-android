@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -89,7 +90,7 @@ class MainActivity : ComponentActivity() {
     var prefs by remember { mutableStateOf(false) }
     var add by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
-    val exercise = model.session
+    val savedPages = key(model.lang) { rememberSaveableStateHolder() }
     val snack = remember { SnackbarHostState() }
     val message = model.error
     LaunchedEffect(message) {
@@ -99,23 +100,26 @@ class MainActivity : ComponentActivity() {
         }
     }
     LaunchedEffect(Unit) { while (true) { delay(30_000); model.tick() } }
-    BackHandler(exercise != null || model.page != Page.TODAY) {
-        if (exercise != null) model.exit() else model.page = Page.TODAY
+    BackHandler(model.page != Page.TODAY || model.reviewAll) {
+        model.navigate(Page.TODAY, all = false)
     }
     Scaffold(containerColor = Night, contentColor = Ink, snackbarHost = { SnackbarHost(snack) },
         topBar = {
             Row(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 64.dp).padding(start = 18.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (exercise != null) Tool(Mark.BACK, "Exit practice") { model.exit() }
-                Text(exercise?.mode?.label ?: model.page.label, fontSize = if (exercise != null) 22.sp else 30.sp, letterSpacing = (-.9).sp,
-                    fontWeight = Heavy, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Box(Modifier.weight(1f)) {
+                    if (model.page == Page.TODAY) ReviewPicker(model)
+                    else Text(model.page.label, fontSize = 30.sp, letterSpacing = (-.9).sp,
+                        fontWeight = Heavy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
                 Box {
                     Row(Modifier.heightIn(min = 48.dp).clip(CircleShape)
-                        .press("Choose language", enabled = exercise == null) { choosing = true }
+                        .press("Choose language", enabled = !model.busy) { choosing = true }
                         .padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(language(model.lang), color = if (exercise == null) Ink else Muted,
+                        Text(language(model.lang), color = Ink,
                             fontWeight = Heavy, fontSize = 15.sp, maxLines = 1)
-                        if (exercise == null) { Spacer(Modifier.width(6.dp)); Glyph(Mark.DOWN, Rose, 17) }
+                        Spacer(Modifier.width(6.dp))
+                        Glyph(Mark.DOWN, Rose, 17)
                     }
                     DropdownMenu(choosing, onDismissRequest = { choosing = false }, modifier = Modifier.heightIn(max = 400.dp),
                         shape = RoundedCornerShape(20.dp), containerColor = Panel) {
@@ -128,30 +132,24 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (exercise == null) {
-                    if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word") { add = true }
-                    else Tool(Mark.GEAR, "Settings") { prefs = true }
-                }
+                if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word") { add = true }
+                else Tool(Mark.GEAR, "Settings") { prefs = true }
             }
         },
-        bottomBar = {
-            if (exercise == null) BottomBar(model)
-        }
+        bottomBar = { BottomBar(model) }
     ) { padding ->
         val speed = if (model.motion) 200 else 0
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).imePadding().padding(horizontal = 18.dp)) {
             if (model.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else if (exercise != null) SessionView(exercise)
             else AnimatedContent(model.page, transitionSpec = {
                 (fadeIn(tween(speed)) + slideInHorizontally(tween(speed)) {
                     (if (targetState.ordinal > initialState.ordinal) it else -it) / 8
                 }) togetherWith fadeOut(tween(speed / 2))
             }, label = "destination") { page ->
-                key(model.lang) {
-                    when (page) {
-                        Page.TODAY -> Today(model) { add = true }
-                        Page.LIBRARY -> Library(model) { add = true }
-                    }
+                savedPages.SaveableStateProvider(page.name) {
+                    val mode = model.modeFor(page)
+                    if (mode == null) Library(model) { add = true }
+                    else ReviewPage(model, mode) { add = true }
                 }
             }
         }
@@ -168,9 +166,9 @@ class MainActivity : ComponentActivity() {
                 val active = page == model.page
                 val color by animateColorAsState(if (active) Rose else Muted, tween(if (model.motion) 180 else 0), label = "tab")
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).semantics { selected = active }
-                    .press(touch = Touch.TICK, enabled = !model.busy) { model.page = page; model.tick() }.padding(6.dp),
+                    .press(touch = Touch.TICK, enabled = !model.busy) { model.navigate(page) }.padding(6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Glyph(if (page == Page.TODAY) Mark.CARDS else Mark.BOOK, color, 24)
+                    Glyph(page.icon, color, 24)
                     Text(page.label, fontSize = 12.sp, color = color, fontWeight = Heavy)
                 }
             }
@@ -183,9 +181,9 @@ class MainActivity : ComponentActivity() {
         title = { Text("Settings") }, confirmButton = { TextButton(onClick = close) { Text("Done") } },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Cards per round", color = Ink, fontWeight = Heavy)
+                Text("Grammar questions per round", color = Ink, fontWeight = Heavy)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(5, 10, 20).forEach { size ->
+                    listOf(5, 10).forEach { size ->
                         Action("$size", Modifier.weight(1f), if (model.limit == size) Rose else Raised) {
                             model.limit = size
                             model.settings()

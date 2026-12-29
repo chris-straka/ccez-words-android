@@ -9,15 +9,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class Page(val label: String) { TODAY("Today"), LIBRARY("Library") }
+enum class Page(val label: String, val icon: Mark) {
+    TODAY("Today", Mark.CARDS), REVERSE("Reverse", Mark.REVERSE),
+    GRAMMAR("Grammar", Mark.GRAMMAR), LIBRARY("Library", Mark.BOOK)
+}
 
 data class Round(val card: Card, val quiz: Question? = null, val choices: List<String> = emptyList())
 
-data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, val correct: Int = 0, val revealed: Boolean = false) {
+data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, val correct: Int = 0, val revealed: Boolean = false,
+                   val choice: String = "") {
     val current get() = rounds.getOrNull(index)
     val done get() = current == null
-    fun step(right: Boolean) = copy(index = index + 1, revealed = false, correct = correct + if (right) 1 else 0)
+    fun step(right: Boolean) = copy(index = index + 1, revealed = false, choice = "", correct = correct + if (right) 1 else 0)
 }
+
+internal fun List<Card>.reviewSession(mode: Mode, now: Long): Session? =
+    eligible(mode, now).takeIf { it.isNotEmpty() }?.let { Session(mode, it.map(::Round)) }
 
 class Study(app: Application) : AndroidViewModel(app) {
     val store = DeckStore(app)
@@ -25,12 +32,21 @@ class Study(app: Application) : AndroidViewModel(app) {
     var lang by mutableStateOf(prefs.getString("language", null) ?: "fr")
         private set
     var page by mutableStateOf(Page.TODAY)
+        private set
+    var reviewAll by mutableStateOf(false)
+        private set
     var cards by mutableStateOf(emptyList<Card>())
         private set
-    var session by mutableStateOf<Session?>(null)
-        private set
-    var daily by mutableStateOf<Session?>(null)
-        private set
+    private val sessions = mutableStateMapOf<Mode, Session>()
+    fun session(mode: Mode) = sessions[mode]
+    fun modeFor(tab: Page): Mode? = when (tab) {
+        Page.TODAY -> if (reviewAll) Mode.ALL else Mode.DAILY
+        Page.REVERSE -> Mode.REVERSE
+        Page.GRAMMAR -> Mode.GRAMMAR
+        Page.LIBRARY -> null
+    }
+    private fun active(s: Session) = modeFor(page) == s.mode && sessions[s.mode] == s && !busy
+
     var busy by mutableStateOf(false)
         private set
     var loading by mutableStateOf(true)
@@ -38,7 +54,7 @@ class Study(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null)
     var haptics by mutableStateOf(prefs.getBoolean("haptic", true))
     var motion by mutableStateOf(prefs.getBoolean("motion", true))
-    var limit by mutableIntStateOf(prefs.getInt("limit", 10))
+    var limit by mutableIntStateOf(prefs.getInt("limit", 10).coerceIn(5, 10))
     var count by mutableIntStateOf(0)
     var clock by mutableLongStateOf(System.currentTimeMillis())
         private set
@@ -54,7 +70,12 @@ class Study(app: Application) : AndroidViewModel(app) {
             if (prefs.contains(q.id)) this[q.id] = Schedule(prefs.getLong(q.id, 0), prefs.getInt(q.id + ".days", 1))
         }
     }
-    fun answer(q: Question, correct: Boolean) {
+    fun answer(s: Session, choice: String) {
+        val round = s.current ?: return
+        val q = round.quiz ?: return
+        if (!active(s) || s.choice.isNotEmpty() || choice !in round.choices) return
+        sessions[s.mode] = s.copy(choice = choice)
+        val correct = choice == q.answer
         val now = System.currentTimeMillis()
         val next = (times[q.id] ?: Schedule()).next(if (correct) Grade.GOOD else Grade.AGAIN, now)
         times[q.id] = next
@@ -64,6 +85,7 @@ class Study(app: Application) : AndroidViewModel(app) {
 
     fun nextReview(mode: Mode): String? {
         val due = when (mode) {
+            Mode.ALL -> return null
             Mode.GRAMMAR -> questions.filter { it.lang == lang }.minOfOrNull { times[it.id]?.due ?: 0L }
             else -> deck.minOfOrNull { it.schedule(mode == Mode.REVERSE).due }
         } ?: return null
@@ -89,15 +111,16 @@ class Study(app: Application) : AndroidViewModel(app) {
         if (busy) return
         lang = code
         prefs.edit().putString("language", code).apply()
-        session = null
-        daily = null
+        sessions.clear()
+        reviewAll = false
         tick()
     }
 
     fun tick() {
         clock = System.currentTimeMillis()
         count = prefs.getInt(today(), 0)
-        if (daily == null) daily = make(Mode.DAILY)
+        val mode = modeFor(page) ?: return
+        if (sessions[mode] == null) make(mode)?.let { sessions[mode] = it }
     }
 
     fun refresh() {
@@ -125,8 +148,12 @@ class Study(app: Application) : AndroidViewModel(app) {
                     return s.copy(rounds = s.rounds.take(s.index) + next,
                         revealed = s.revealed && s.current?.card?.id == next.first().card.id)
                 }
-                daily = reconcile(daily)?.takeUnless { it.done && deck.eligible(Mode.DAILY, now).isNotEmpty() }
-                session = reconcile(session)
+                for (mode in sessions.keys.toList()) {
+                    val updated = reconcile(sessions[mode])
+                    if (updated == null || (updated.done && mode.scheduled && deck.eligible(mode, now).isNotEmpty())) {
+                        sessions.remove(mode)
+                    } else sessions[mode] = updated
+                }
                 tick()
             } catch (_: Exception) {
                 error = "Couldn’t load cards"
@@ -140,39 +167,41 @@ class Study(app: Application) : AndroidViewModel(app) {
         else deck.eligible(mode, clock).size
 
     private fun make(mode: Mode): Session? {
-        val rounds = if (mode.exercise) {
-            questions.due(lang, times, clock).shuffled().sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.map {
+        if (!mode.exercise) return deck.reviewSession(mode, clock)
+        val rounds = questions.due(lang, times, clock).shuffled()
+            .sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.take(limit).map {
                 Round(it.card, it, listOf(it.answer, it.distractor).shuffled())
             }
-        } else {
-            val pool = deck.eligible(mode, clock)
-            pool.take(limit).map { Round(it) }
-        }
-        return if (rounds.isEmpty()) null else Session(mode, rounds.take(limit))
+        return rounds.takeIf { it.isNotEmpty() }?.let { Session(mode, it) }
     }
 
-    fun start(mode: Mode) {
+    fun navigate(tab: Page, all: Boolean = reviewAll) {
         if (busy) return
-        clock = System.currentTimeMillis()
-        if (mode == Mode.DAILY) {
-            page = Page.TODAY
-            session = null
-            daily = make(mode)
-        } else session = make(mode)
+        if (tab == Page.TODAY && all && sessions[Mode.ALL]?.done == true) sessions.remove(Mode.ALL)
+        page = tab
+        reviewAll = all
+        tick()
+    }
+
+    fun restart(mode: Mode) {
+        if (busy || modeFor(page) != mode) return
+        sessions.remove(mode)
+        tick()
     }
 
     fun reveal(s: Session) {
-        if (s == (session ?: daily) && !busy) {
-            if (session != null) session = s.copy(revealed = true) else daily = s.copy(revealed = true)
-        }
+        if (active(s)) sessions[s.mode] = s.copy(revealed = true)
     }
 
-    fun exit() { if (!busy) session = null }
-
     fun finish(s: Session, right: Boolean, grade: Grade? = null) {
-        if (busy || (session ?: daily) != s) return
+        if (!active(s)) return
         val card = s.current?.card ?: return
         if (s.mode.scheduled != (grade != null)) return
+        if (s.mode == Mode.ALL) {
+            // A full-deck pass never writes a grade or changes a due date.
+            if (s.revealed) sessions[s.mode] = s.step(false)
+            return
+        }
         revision++
         busy = true
         viewModelScope.launch {
@@ -190,7 +219,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                 val key = today()
                 count = prefs.getInt(key, 0) + 1
                 prefs.edit().putInt(key, count).apply()
-                if (s.mode == Mode.DAILY) daily = s.step(right) else session = s.step(right)
+                sessions[s.mode] = s.step(right)
                 clock = System.currentTimeMillis()
             } catch (_: Exception) {
                 error = "Couldn’t save. Try again"
@@ -208,7 +237,6 @@ class Study(app: Application) : AndroidViewModel(app) {
             try {
                 withContext(Dispatchers.IO) { store.work() }
                 close()
-                if (daily?.done == true) daily = null
                 busy = false
                 refresh()
             } catch (_: DeckStore.AlreadySaved) {

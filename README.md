@@ -1,6 +1,6 @@
 # Words for Android
 
-Words is an offline vocabulary trainer. Open **Today** for daily review, reverse recall and grammar. Browse, search and manage your deck in **Library**.
+Words is an offline vocabulary trainer. Use **Today** for vocabulary review. **Reverse**, **Grammar** and **Library** each have their own tab.
 
 ## Start a deck
 
@@ -10,13 +10,15 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 ## Review
 
-Daily review shows a word with its example when available. Tap **Show answer** for the meaning, translation and any saved picture. Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse recall starts with the translation and keeps its own schedule.
+**Today** goes through every due card. Tap the card to reveal the meaning, translation and any saved picture. Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse recall starts with the translation and keeps its own schedule.
+
+Open the **Today** menu and choose **Review all** to practice every learning card, including those scheduled for later. Tap the card, then **Next**. This leaves both schedules unchanged. Choose **Due now** to resume grading.
 
 In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent. Short false friend notes appear on matching meanings.
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 
-Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Speaker buttons use an installed offline voice. The settings button controls haptics, animations and round length.
+Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Speaker buttons use an installed offline voice. The settings button controls haptics, animations and grammar round length.
 
 ## Card options
 

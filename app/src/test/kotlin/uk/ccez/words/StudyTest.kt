@@ -14,6 +14,29 @@ class StudyTest {
         assertEquals(3, deck.eligible(Mode.DAILY, 11).size)
     }
 
+    @Test fun allDueCardsFlowWithoutTenCardRounds() {
+        val cards = (1..430).map { card.copy(id = it.toString()) }
+        for (mode in listOf(Mode.DAILY, Mode.REVERSE)) {
+            var session = cards.reviewSession(mode, 0)!!
+            assertEquals(430, session.rounds.size)
+            repeat(10) { session = session.copy(revealed = true).step(true) }
+            assertEquals("11", session.current!!.card.id)
+            assertFalse(session.revealed)
+        }
+    }
+
+    @Test fun extraPracticeIncludesFutureCardsWithoutSchedulingThem() {
+        val later = card.copy(forward = Schedule(100), reverse = Schedule(200))
+        val deck = listOf(later, card.copy(id = "k", known = true))
+        assertNull(deck.reviewSession(Mode.DAILY, 10))
+        val all = deck.reviewSession(Mode.ALL, 10)!!
+        assertFalse(all.mode.scheduled)
+        assertEquals(later, all.current!!.card)
+        assertTrue(all.step(false).done)
+        assertEquals(100, later.forward.due)
+        assertEquals(200, later.reverse.due)
+    }
+
     @Test fun gradingOneMeaningOrDirectionLeavesTheOthersAlone() {
         val second = card.copy(id = "b", meaning = "wrecked ship")
         val reviewed = card.updated(false, card.forward.next(Grade.AGAIN, 10), 10, Grade.AGAIN)

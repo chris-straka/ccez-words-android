@@ -41,9 +41,8 @@ internal fun selectRange(start: IntRange?, tapped: IntRange): IntRange? = when {
     else -> minOf(start.first, tapped.first)..maxOf(start.last, tapped.last)
 }
 
-enum class Mode(val label: String) {
-    DAILY("Daily review"), REVERSE("Reverse recall"),
-    GRAMMAR("Grammar");
+enum class Mode {
+    DAILY, ALL, REVERSE, GRAMMAR;
     val scheduled get() = this == DAILY || this == REVERSE
     val exercise get() = this == GRAMMAR
 }
@@ -78,6 +77,7 @@ fun List<Card>.eligible(mode: Mode, now: Long): List<Card> = when (mode) {
         val back = mode == Mode.REVERSE
         filter { !it.known && it.schedule(back).due <= now }.sortedBy { it.schedule(back).due.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }
     }
+    Mode.ALL -> filterNot { it.known }
     Mode.GRAMMAR -> emptyList()
 }
 
