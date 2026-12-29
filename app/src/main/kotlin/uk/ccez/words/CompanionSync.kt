@@ -55,7 +55,9 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
             val key = ComparisonKey(row.getString("lang"), row.getString("target"),
                 row.getString("word"), row.getString("meaning"), row.getString("form"))
             val notes = row.getJSONObject("notes")
-            put(key, ComparisonsForCard(key, notes.pair("trap"), notes.pair("sound")))
+            fun message(name: String) = notes.opt(name) as? String
+            put(key, ComparisonsForCard(key, notes.pair("trap"), notes.pair("sound"),
+                message("trapText")?.takeIf { it.isNotBlank() }, message("soundText")?.takeIf { it.isNotBlank() }))
         }
     }
 

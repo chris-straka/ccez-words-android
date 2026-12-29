@@ -2,7 +2,10 @@ package uk.ccez.words
 
 data class WordPair(val term: String, val meaning: String)
 data class ComparisonKey(val lang: String, val target: String, val word: String, val meaning: String, val form: String)
-data class ComparisonsForCard(val key: ComparisonKey, val trap: WordPair?, val sound: WordPair?)
+data class ComparisonsForCard(
+    val key: ComparisonKey, val trap: WordPair?, val sound: WordPair?,
+    val trapText: String? = null, val soundText: String? = null,
+)
 
 internal fun Card.comparisonKey() = ComparisonKey(lang, target, word.trim(), meaning.trim(), form.trim().ifBlank { word.trim() })
 internal fun Card.syncedNotes() = comparisons?.takeIf { it.key == comparisonKey() }
@@ -63,3 +66,19 @@ private object Comparisons {
 
 internal fun Card.usageNote(): WordPair? = Comparisons.trap(this) ?: syncedNotes()?.trap
 internal fun Card.soundNote(): WordPair? = Comparisons.sound(this) ?: syncedNotes()?.sound
+
+// Keep exactly the same opening messages on screen and in follow-up context.
+// Older companions provide pairs without a prepared explanation.
+internal fun Card.openers(): List<String> = buildList {
+    val saved = syncedNotes()
+    usageNote()?.let { pair ->
+        val text = saved?.takeIf { it.trap == pair }?.trapText
+        add(text ?: "Here, “$word” means “$meaning”. To say “${pair.term}”, use “${pair.meaning}”.")
+    }
+    soundNote()?.let { pair ->
+        val text = saved?.takeIf { it.sound == pair }?.soundText
+        val example = reviewExample()
+        val spoken = example?.focusRange()?.let { example.line.substring(it) } ?: word
+        add(text ?: "“$spoken” sounds like “${pair.term}”, which means “${pair.meaning}”.")
+    }
+}

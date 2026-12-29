@@ -10,8 +10,8 @@ android {
         applicationId = "uk.ccez.words"
         minSdk = 28
         targetSdk = 37
-        versionCode = 22
-        versionName = "0.3.13"
+        versionCode = 23
+        versionName = "0.3.14"
     }
     buildFeatures {
         compose = true

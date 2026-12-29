@@ -250,6 +250,22 @@ class StudyTest {
         assertNull(chair.copy(word = "transiger").soundNote())
     }
 
+    @Test fun chatIntroductionsAreSeparateAndStayInOrderForFollowUps() {
+        val card = Card("a", "fr", "chair", "flesh")
+        val first = "For a seat, say une chaise."
+        val second = "It sounds like cher, meaning expensive."
+        val mirrored = card.copy(comparisons = ComparisonsForCard(card.comparisonKey(),
+            card.usageNote(), card.soundNote(), first, second))
+        assertEquals(listOf(first, second), mirrored.openers())
+        val context = mirrored.chatLesson()
+        assertTrue(context.contains(first) && context.indexOf(first) < context.indexOf(second))
+        assertEquals(2, card.openers().size)
+        assertEquals(1, card.copy(meaning = "other").openers().size)
+        assertFalse(mirrored.copy(meaning = "other").openers().contains(second))
+        assertTrue(Card("b", "fr", "transiger", "to compromise").openers().isEmpty())
+        assertEquals(1, Card("c", "fr", "location", "rental").openers().size)
+    }
+
     @Test fun wordChatUsesTheSavedSenseAndOnlyItsComparisons() {
         val card = Card("private-id", "fr", "chair", "flesh", line = "La chair de la pêche.",
             translation = "The flesh of the peach.", hook = "private hint")

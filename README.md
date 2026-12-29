@@ -24,7 +24,7 @@ Open the **Today** menu and choose **Review all** to practice every learning car
 
 In **Library**, the **Again** filter shows cards whose last daily grade was Again. It disappears when those cards have all been graded Good or Easy or marked known. Reverse grades stay independent.
 
-After reveal or in Library, open **Chat** to ask about that meaning. **False friend** pairs a misleading lookalike with its real translation. **Sounds like** pairs a similar-sounding word with its meaning. Comparisons appear only inside the conversation. Without chat support, choose **Comparisons** from the card menu when notes are available. A curated offline list takes priority. If linked, the companion can supply additional comparisons for the exact saved meaning and spoken form. Words caches those notes locally.
+After reveal or in Library, open **Chat** to ask about that meaning. The tutor opens with a separate message for each available false friend or sound-alike. These messages use saved notes, work offline and stay in context for follow-up questions. Without chat support, choose **Comparisons** from the card menu when notes are available. A curated offline list takes priority. If linked, the companion can supply additional comparisons for the exact saved meaning and spoken form. Words caches those notes locally.
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 
