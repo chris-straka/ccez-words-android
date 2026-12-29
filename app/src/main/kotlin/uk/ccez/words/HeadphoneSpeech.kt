@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.AudioRouting
 import android.media.MediaPlayer
 import android.os.Build
@@ -19,30 +20,23 @@ import android.speech.tts.UtteranceProgressListener
 import java.io.File
 import java.util.Locale
 
-// Android can group headphones with speakers on classic Bluetooth and generic
-// USB routes. Look at the output name only for these ambiguous types.
-private val headphoneLabel = Regex(
-    """\b(?:head[ -]?(?:phones?|sets?)|ear[ -]?(?:buds?|phones?))\b""",
-    RegexOption.IGNORE_CASE,
-)
-private val bluetoothHeadphones = Regex(
-    """\b(?:airpods?|buds\d*|freebuds\d*|(?:wf|wh)-1000xm\d+""" +
-        """|soundcore[ -]+(?:p[234]0i|liberty|space q\d+)""" +
-        """|jabra[ -]+elite[ -]+(?:active[ -]+)?\d+[th]?)\b""",
-    RegexOption.IGNORE_CASE,
-)
-private val loudspeaker = Regex("""\b(?:car|(?:loud)?speaker(?:phone)?s?|soundbar|stereo|tv)\b""", RegexOption.IGNORE_CASE)
-
-internal fun isHeadset(type: Int, name: CharSequence = ""): Boolean = when (type) {
+// Rely on the active media route. A2DP and USB audio include unnamed
+// earbuds and headphone adapters, and can also carry external speakers.
+internal fun isSpeechOutput(type: Int): Boolean = when (type) {
     AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-    AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET -> true
-    AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ->
-        !loudspeaker.containsMatchIn(name) && (headphoneLabel.containsMatchIn(name) ||
-            (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && bluetoothHeadphones.containsMatchIn(name)))
+    AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE,
+    AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_BLE_HEADSET -> true
     else -> false
 }
 
-private fun AudioDeviceInfo.isPersonalOutput() = isHeadset(type, productName)
+// Check before starting the player. Once started, even our own muted media
+// track can make isMusicActive true.
+internal inline fun mayStartSpeech(automatic: Boolean, musicActive: () -> Boolean): Boolean =
+    !automatic || !runCatching(musicActive).getOrDefault(true)
+
+internal fun competingMusic(usage: Int, content: Int): Boolean =
+    content == AudioAttributes.CONTENT_TYPE_MUSIC ||
+        (usage == AudioAttributes.USAGE_MEDIA && content != AudioAttributes.CONTENT_TYPE_SPEECH)
 
 internal fun sameOutput(expected: Int, routed: List<Int>) = routed.singleOrNull() == expected
 
@@ -58,6 +52,7 @@ internal class HeadphoneSpeech(
     private var voice: TextToSpeech? = null
     private var ready = false
     private var player: MediaPlayer? = null
+    private var playbackObserver: AudioManager.AudioPlaybackCallback? = null
     private var file: File? = null
     private data class Request(val text: String, val lang: String, val output: Int, val automatic: Boolean)
     private var pending: Request? = null
@@ -73,7 +68,7 @@ internal class HeadphoneSpeech(
 
     private fun output(): AudioDeviceInfo? = runCatching {
         if (Build.VERSION.SDK_INT >= 33) audio.getAudioDevicesForAttributes(attributes).singleOrNull()
-        else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).singleOrNull { it.isPersonalOutput() }
+        else audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).singleOrNull { isSpeechOutput(it.type) }
     }.getOrNull()
 
     fun say(text: String, lang: String) = request(text, lang, automatic = false)
@@ -82,10 +77,11 @@ internal class HeadphoneSpeech(
     private fun request(text: String, lang: String, automatic: Boolean) {
         stop()
         val device = output()
-        if (device == null || !device.isPersonalOutput()) {
+        if (device == null || !isSpeechOutput(device.type)) {
             if (!automatic) error("Connect headphones")
             return
         }
+        if (!mayStartSpeech(automatic) { audio.isMusicActive }) return
         pending = Request(text, lang, device.id, automatic)
         audio.registerAudioDeviceCallback(devices, main)
         val filter = IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY)
@@ -132,7 +128,8 @@ internal class HeadphoneSpeech(
 
     private fun play(wav: File) {
         val device = output()
-        if (device == null || device.id != pending?.output || !device.isPersonalOutput()) return stop()
+        val request = pending ?: return
+        if (device == null || device.id != request.output || !isSpeechOutput(device.type)) return stop()
         runCatching {
             val mp = MediaPlayer()
             player = mp
@@ -147,6 +144,8 @@ internal class HeadphoneSpeech(
                 if (player !== mp) return@setOnPreparedListener
                 if (output()?.id != device.id) return@setOnPreparedListener stop()
                 runCatching {
+                    if (request.automatic) watchMusic(mp)
+                    if (!mayStartSpeech(request.automatic) { audio.isMusicActive }) return@setOnPreparedListener stop()
                     mp.start()
                     mp.addOnRoutingChangedListener(AudioRouting.OnRoutingChangedListener { verify(mp) }, main)
                     verify(mp, starting = true)
@@ -154,6 +153,19 @@ internal class HeadphoneSpeech(
             }
             mp.prepareAsync()
         }.onFailure { fail() }
+    }
+
+    // Yield if music resumes mid-word. Never request focus, pause another
+    // app, or queue the skipped word for when the music stops.
+    private fun watchMusic(mp: MediaPlayer) {
+        val observer = object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+                if (player !== mp) return
+                if (configs.any { competingMusic(it.audioAttributes.usage, it.audioAttributes.contentType) }) stop()
+            }
+        }
+        audio.registerAudioPlaybackCallback(observer, main)
+        playbackObserver = observer
     }
 
     private fun verify(mp: MediaPlayer, starting: Boolean = false) {
@@ -168,7 +180,7 @@ internal class HeadphoneSpeech(
             main.postDelayed({ verify(mp) }, 80)
             return
         }
-        if (!sameOutput(expected, routes.map { it.id }) || !routes.single().isPersonalOutput()) return stop()
+        if (!sameOutput(expected, routes.map { it.id }) || !isSpeechOutput(routes.single().type)) return stop()
         mp.setVolume(1f, 1f)
     }
 
@@ -183,6 +195,8 @@ internal class HeadphoneSpeech(
         pending = null
         audio.unregisterAudioDeviceCallback(devices)
         context.unregisterReceiver(unplugged)
+        playbackObserver?.let { audio.unregisterAudioPlaybackCallback(it) }
+        playbackObserver = null
         player?.release()
         player = null
         voice?.stop()

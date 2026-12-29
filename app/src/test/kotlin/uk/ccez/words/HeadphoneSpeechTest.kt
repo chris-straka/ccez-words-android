@@ -1,5 +1,6 @@
 package uk.ccez.words
 
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import org.junit.Assert.*
 import org.junit.Test
@@ -41,50 +42,36 @@ class HeadphoneSpeechTest {
         assertNull(today.copy(mode = Mode.GRAMMAR, revealed = true).reviewCue(true))
     }
 
-    @Test fun personalAudioOnly() {
+    @Test fun bluetoothEarbudsAndWiredAdaptersNeedNoName() {
         for (type in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET)) assertTrue(isHeadset(type))
-        for (type in listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_EARPIECE,
-            AudioDeviceInfo.TYPE_BLE_SPEAKER, AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_USB_DEVICE,
-            AudioDeviceInfo.TYPE_UNKNOWN)) assertFalse(isHeadset(type))
+            AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP))
+            assertTrue(isSpeechOutput(type))
     }
 
-    @Test fun numberedBluetoothNamesStillIdentifyTheSameModel() {
-        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-        assertTrue(isHeadset(bluetooth, "soundcore P20i 1"))
-        assertFalse(isHeadset(bluetooth, "soundcore P20i2"))
+    @Test fun neverUsePhoneSpeakersCallsOrUnknownRoutes() {
+        for (type in listOf(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE,
+            AudioDeviceInfo.TYPE_BUILTIN_EARPIECE, AudioDeviceInfo.TYPE_BLE_SPEAKER,
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO, AudioDeviceInfo.TYPE_HDMI, AudioDeviceInfo.TYPE_UNKNOWN))
+            assertFalse(isSpeechOutput(type))
     }
 
-    @Test fun jabraEarbudsAndSpeakerphonesAreDifferentOutputs() {
-        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-        assertTrue(isHeadset(bluetooth, "Jabra Elite 85t"))
-        assertFalse(isHeadset(bluetooth, "Jabra Speak 510"))
-        assertFalse(isHeadset(bluetooth, "Jabra Elite 85t speaker"))
+    @Test fun skipAutomaticSpeechIfMusicIsAlreadyPlayingOrStartsWhilePreparing() {
+        var music = false
+        assertTrue(mayStartSpeech(automatic = true) { music })
+        music = true
+        assertFalse(mayStartSpeech(automatic = true) { music })
+        assertFalse(mayStartSpeech(automatic = true) { error("Audio status unavailable") })
+        assertTrue(mayStartSpeech(automatic = false) { music })
+        music = false
+        assertTrue(mayStartSpeech(automatic = true) { music })
     }
 
-    @Test fun wiredAdapterUsesTheOutputTypeWhenAvailable() {
-        assertTrue(isHeadset(AudioDeviceInfo.TYPE_USB_HEADSET, "USB Audio"))
-        assertTrue(isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADPHONES, ""))
-        assertTrue(isHeadset(AudioDeviceInfo.TYPE_WIRED_HEADSET, ""))
-        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB Audio"))
-        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB Speakers"))
-    }
-
-    @Test fun usbHeadphoneAdapterCanAlsoIdentifyItselfByName() {
-        assertTrue(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "USB-C to 3.5 mm Headphone Jack Adapter"))
-        assertFalse(isHeadset(AudioDeviceInfo.TYPE_USB_DEVICE, "Speaker with headphone jack"))
-    }
-
-    @Test fun classicBluetoothUsesOnlyTheAudioOutputName() {
-        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-        for (name in listOf("soundcore P20i", "SOUNDCORE-P20I", "Galaxy Buds2 Pro", "AirPods Pro",
-            "Bluetooth Headphones", "Wireless Earbuds", "WH-1000XM5"))
-            assertTrue(name, isHeadset(bluetooth, name))
-        for (name in listOf("", "Bluetooth", "Car audio", "soundcore Motion+", "Headphones Speaker",
-            "soundcore P20i-X car", "Living room TV"))
-            assertFalse(name, isHeadset(bluetooth, name))
-        assertFalse(isHeadset(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Wireless Headphones"))
-        assertFalse(isHeadset(AudioDeviceInfo.TYPE_BLE_SPEAKER, "soundcore P20i"))
+    @Test fun musicResumingStopsSpeechButOurOwnVoiceAndTapSoundsDoNot() {
+        assertTrue(competingMusic(AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_MUSIC))
+        assertTrue(competingMusic(AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_UNKNOWN))
+        assertFalse(competingMusic(AudioAttributes.USAGE_MEDIA, AudioAttributes.CONTENT_TYPE_SPEECH))
+        assertFalse(competingMusic(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.CONTENT_TYPE_SONIFICATION))
     }
 
     @Test fun neverPlayAfterADisconnectSwitchOrSecondOutput() {
