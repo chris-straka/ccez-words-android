@@ -17,6 +17,14 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -62,43 +70,65 @@ import kotlinx.coroutines.withContext
     val ms = if (model.motion) 220 else 0
     val scroll = rememberScrollState()
     LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val cardHeight = minOf(380.dp, maxHeight * .62f)
-        val imageHeight = minOf(195.dp, maxHeight * .35f)
-        val shape = RoundedCornerShape(28.dp)
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column(Modifier.weight(1f, fill = false).fillMaxWidth()
-                .then(if (!revealed && !editing) Modifier.press("Reveal answer") { model.reveal(s) } else Modifier)
-                .clip(shape).background(Brush.verticalGradient(listOf(Panel, color.copy(.035f).compositeOver(Panel))))
-                .border(1.dp, Ink.copy(.045f), shape)
-                .verticalScroll(scroll).heightIn(min = cardHeight)
-                .padding(horizontal = 18.dp, vertical = 22.dp),
-                verticalArrangement = Arrangement.Center) {
-                // The image isn't requested until the answer is visible, even for reverse recall.
-                if (revealed && !editing && card.image != null) {
-                    Picture(card.image, Modifier.padding(bottom = 15.dp).heightIn(max = imageHeight))
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Heading(if (back) card.meaning else card.word) }
-                    if (!editing) {
-                        if (!back || revealed) Tool(Mark.AUDIO, "Pronounce", color) { speak(card.word, card.lang) }
-                        CardActions(card, edit = { model.reveal(s); editing = true })
+    val buzz = feedback()
+    val fraction = animateFloatAsState(if (revealed) 1f else 0f, tween(ms), label = "reveal")
+    // Keep the same space below both faces, even when there are no controls yet.
+    val footerHeight = with(LocalDensity.current) { 26.dp + 48.sp.toDp().coerceAtLeast(48.dp) }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(30.dp))
+            .background(Brush.verticalGradient(listOf(lerp(Panel, color, .055f), Panel)))
+            .drawWithCache {
+                val span = minOf(size.width * .40f, size.height * .30f)
+                val origin = Offset(size.width - span * .26f, size.height - span * .31f)
+                val radius = CornerRadius(span * .16f)
+                onDrawBehind {
+                    if (fraction.value < 1f) {
+                        repeat(4) { i ->
+                            rotate(-25f + i * 14 + fraction.value * 18f, origin) {
+                                drawRoundRect(color.copy(alpha = .085f * (1f - fraction.value)),
+                                    origin - Offset(span * .52f, span * .84f), Size(span, span * 1.35f), radius,
+                                    style = Stroke(2.dp.toPx()))
+                            }
+                        }
                     }
                 }
-                if (editing) EditMeaning(card) { editing = false }
-                else AnimatedVisibility(revealed, enter = expandVertically(tween(ms)) + fadeIn(tween(ms))) {
+            }
+            .then(if (!revealed && !editing) Modifier.clickable(onClickLabel = "Reveal answer", role = Role.Button) {
+                buzz(Touch.SELECT)
+                model.reveal(s)
+            } else Modifier)
+            .verticalScroll(scroll).padding(horizontal = 21.dp, vertical = 18.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                val from = language(if (back) card.target else card.lang)
+                val to = language(if (back) card.lang else card.target)
+                Box(Modifier.weight(1f)) { Tag("$from → $to", color) }
+                if (!editing) {
+                    if (!back || revealed) Tool(Mark.AUDIO, "Pronounce", color) { speak(card.word, card.lang) }
+                    CardActions(card, edit = { model.reveal(s); editing = true })
+                }
+            }
+            Spacer(Modifier.height(if (editing) 12.dp else 64.dp))
+            Heading(if (back) card.meaning else card.word, shortSize = 42)
+            if (editing) EditMeaning(card) { editing = false }
+            else {
+                AnimatedVisibility(revealed, enter = expandVertically(tween(ms)) + fadeIn(tween(ms))) {
                     Column {
-                        Text(if (back) card.word else card.meaning, color = color, fontSize = 23.sp,
-                            lineHeight = 28.sp, fontWeight = Heavy)
+                        Spacer(Modifier.height(10.dp))
+                        val size = if (back) 27 else 23
+                        Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                            lineHeight = (size + 6).sp, fontWeight = Heavy)
                         if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                        if (card.image != null) {
+                            Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
+                        }
                     }
                 }
                 PictureStatus(card)
-                if (!editing) {
-                    if (!back || revealed) Example(card, color, revealed)
-                    if (revealed) Notes(card, color)
-                }
+                if (!back || revealed) Example(card, color, revealed)
+                if (revealed) Notes(card, color)
             }
+        }
+        Box(Modifier.fillMaxWidth().height(footerHeight), contentAlignment = Alignment.Center) {
             if (revealed && !editing) {
                 if (s.mode == Mode.ALL) {
                     Action(if (s.index == s.rounds.lastIndex) "Finish" else "Next", fill = Raised) {
@@ -112,19 +142,22 @@ import kotlinx.coroutines.withContext
 
 @Composable private fun Grades(s: Session, schedule: Schedule) {
     val model = LocalStudy.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Grade.entries.forEach { grade ->
             val name = when (grade) { Grade.AGAIN -> "Again"; Grade.GOOD -> "Good"; Grade.EASY -> "Easy" }
+            val tint = when (grade) { Grade.AGAIN -> Honey; Grade.GOOD -> Rose; Grade.EASY -> Mint }
+            val icon = when (grade) { Grade.AGAIN -> Mark.AGAIN; Grade.GOOD -> Mark.CHECK; Grade.EASY -> Mark.EASY }
             val days = if (grade == Grade.GOOD) schedule.good else schedule.easy
             val interval = if (grade == Grade.AGAIN) "10 min" else if (days == 1) "1 day" else "$days days"
-            val accent = grade == Grade.GOOD
-            Column(Modifier.weight(1f).clip(RoundedCornerShape(17.dp))
-                .background(if (accent) s.mode.color.copy(.21f) else Raised)
+            Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(tint.copy(.12f))
                 .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
                     model.finish(s, grade != Grade.AGAIN, grade)
-                }.padding(vertical = 11.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(name, fontWeight = Heavy, fontSize = 16.sp, color = if (accent) s.mode.color else Ink)
-                Text(interval, color = Muted, fontSize = 13.sp)
+                }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Glyph(icon, tint, 17)
+                    Text(name, Modifier.padding(start = 4.dp), fontWeight = Heavy, fontSize = 16.sp, color = tint)
+                }
+                Text(interval, color = Muted, fontSize = 14.sp)
             }
         }
     }
@@ -201,13 +234,13 @@ import kotlinx.coroutines.withContext
     Text(text, color = Ink, fontSize = 16.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 3.dp))
 }
 
-@Composable fun Heading(text: String, form: String = "", color: Color = Rose) {
+@Composable fun Heading(text: String, form: String = "", color: Color = Rose, shortSize: Int = 39) {
     val size = when {
         text.length > 95 -> 22
         text.length > 38 -> 26
         text.length > 17 -> 31
         text.length > 12 -> 36
-        else -> 39
+        else -> shortSize
     }
     Text(highlight(text, form, color), fontSize = size.sp, lineHeight = (size * 1.18f).sp,
         color = Ink, fontWeight = FontWeight.Bold, letterSpacing = (-.7).sp)
