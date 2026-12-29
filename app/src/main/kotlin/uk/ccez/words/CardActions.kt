@@ -20,9 +20,13 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 
-@Composable internal fun CardActions(card: Card, edit: () -> Unit, editLocal: (() -> Unit)? = null) {
+@Composable internal fun CardActions(
+    card: Card, edit: () -> Unit, editLocal: (() -> Unit)? = null, pronounce: Boolean = false,
+) {
     val model = LocalStudy.current
-    if (!card.local && !model.canAct) return
+    val editable = card.local || model.canAct
+    if (!editable && !pronounce) return
+    val speak = LocalSpeak.current
     var open by remember { mutableStateOf(false) }
     var split by rememberSaveable { mutableStateOf(false) }
     val buzz = feedback()
@@ -37,6 +41,8 @@ import kotlinx.coroutines.*
                         action()
                     })
             }
+            if (pronounce) Item("Pronounce", Mark.AUDIO) { speak(card.word, card.lang) }
+            if (!editable) return@DropdownMenu
             Item("Edit translation", Mark.WRITE, action = edit)
             Item(if (card.known) "Return to learning" else "Mark known", Mark.CHECK) {
                 model.change({ toggleKnown(card) }) {}

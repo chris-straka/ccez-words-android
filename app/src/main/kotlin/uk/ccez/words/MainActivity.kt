@@ -5,7 +5,7 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
 
 import android.os.Bundle
-import android.speech.tts.TextToSpeech
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -29,47 +29,27 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-import java.util.Locale
 
 val LocalSpeak = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
 
 class MainActivity : ComponentActivity() {
     private val model: Study by viewModels()
-    private var voice: TextToSpeech? = null
-    private var pending: Pair<String, String>? = null
-
-    private fun speak(text: String, language: String) {
-        val engine = voice
-        if (engine == null) {
-            val starting = pending != null
-            pending = text to language
-            if (!starting) voice = TextToSpeech(applicationContext) { status ->
-                runOnUiThread {
-                    val request = pending
-                    pending = null
-                    if (request != null && !isDestroyed && status == TextToSpeech.SUCCESS) speak(request.first, request.second)
-                    else if (request != null) model.error = "Speech unavailable"
-                }
-            }
-            return
-        }
-        if (pending != null) { pending = text to language; return }
-        val locale = Locale.forLanguageTag(language)
-        val local = engine.voices.orEmpty().filter { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
-            .maxByOrNull { it.quality }
-        if (local == null || engine.setVoice(local) == TextToSpeech.ERROR ||
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "practice") == TextToSpeech.ERROR)
-            model.error = "No offline voice for ${language(language)}"
+    private val bluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        speech.permissionResult(it)
     }
+    private lateinit var speech: HeadphoneSpeech
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        speech = HeadphoneSpeech(applicationContext, { model.error = it }) {
+            bluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
+        }
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Rose, secondary = Mint, surface = Panel,
                 background = Night, onSurface = Ink, onBackground = Ink, surfaceVariant = Raised, onSurfaceVariant = Muted)) {
-                CompositionLocalProvider(LocalStudy provides model, LocalSpeak provides ::speak) {
+                CompositionLocalProvider(LocalStudy provides model, LocalSpeak provides speech::say) {
                     Words(model)
                 }
             }
@@ -89,8 +69,8 @@ class MainActivity : ComponentActivity() {
         observer = null
         super.onPause()
     }
-    override fun onStop() { pending = null; voice?.stop(); super.onStop() }
-    override fun onDestroy() { voice?.shutdown(); voice = null; super.onDestroy() }
+    override fun onStop() { speech.stop(); super.onStop() }
+    override fun onDestroy() { speech.close(); super.onDestroy() }
 }
 
 @Composable private fun Words(model: Study) {

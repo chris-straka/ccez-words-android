@@ -185,7 +185,6 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val english = remember(source) {
         if (source?.target == "en") EnglishFocus.ranges(source.meaning, source.translation) else emptyList()
     }
-    val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
     val drag = remember { CardDrag() }
@@ -200,7 +199,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         val shape = RoundedCornerShape(30.dp)
         val preview = drag.grade
-        Column(Modifier.weight(1f).fillMaxWidth()
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()
             .then(if (!editing) Modifier.reviewSwipes(s, scroll, drag) else Modifier)
             .graphicsLayer {
                 translationX = drag.offset.x
@@ -208,19 +207,18 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
             }
             .clip(shape)
             .then(if (preview != null) Modifier.border(1.5.dp, preview.tint.copy(.65f), shape) else Modifier)
-            .background(Brush.verticalGradient(listOf(lerp(Panel, color, .055f), Panel)))
+            .background(Color(0xFF20212B))
             .drawWithCache {
-                val span = minOf(size.width * .40f, size.height * .30f)
-                val origin = Offset(size.width - span * .26f, size.height - span * .31f)
+                val span = minOf(124.dp.toPx(), size.width * .40f, size.height * .30f)
+                val origin = Offset(size.width - span * .34f, size.height - span * .33f)
                 val radius = CornerRadius(span * .16f)
+                val stroke = Stroke(1.55.dp.toPx())
                 onDrawBehind {
-                    if (fraction.value < 1f) {
-                        repeat(4) { i ->
-                            rotate(-25f + i * 14 + fraction.value * 18f, origin) {
-                                drawRoundRect(color.copy(alpha = .085f * (1f - fraction.value)),
-                                    origin - Offset(span * .52f, span * .84f), Size(span, span * 1.35f), radius,
-                                    style = Stroke(2.dp.toPx()))
-                            }
+                    repeat(4) { i ->
+                        rotate(-25f + i * 14, origin) {
+                            drawRoundRect(color.copy(alpha = .15f),
+                                origin - Offset(span * .52f, span * .84f), Size(span, span * 1.35f), radius,
+                                style = stroke)
                         }
                     }
                 }
@@ -228,46 +226,45 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
             .then(if (!revealed && !editing) Modifier.clickable(onClickLabel = "Reveal answer", role = Role.Button) {
                 buzz(Touch.SELECT)
                 model.reveal(s)
-            } else Modifier)
-            .verticalScroll(scroll).padding(horizontal = 21.dp, vertical = 18.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                val from = language(if (back) card.target else card.lang)
-                val to = language(if (back) card.lang else card.target)
-                Box(Modifier.weight(1f)) { Tag("$from → $to", color) }
+            } else Modifier)) {
+            // Anchor the prompt to the viewport, independent of the answer's height.
+            val inset = if (editing) 16.dp else (maxHeight * .34f).coerceIn(64.dp, 163.dp)
+            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 21.dp).padding(bottom = 18.dp)) {
                 if (!editing) {
-                    if (!back || revealed) Tool(Mark.AUDIO, "Pronounce", color) { speak(card.word, card.lang) }
-                    CardActions(card, edit = { model.reveal(s); editing = true })
+                    Box(Modifier.align(Alignment.End).offset(x = 13.dp).padding(top = 9.dp).height(48.dp)) {
+                        CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed)
+                    }
+                    Spacer(Modifier.height(inset - 57.dp))
+                } else Spacer(Modifier.height(inset))
+                when {
+                    editing -> Heading(card.word, shortSize = 42)
+                    source != null && !back -> Sentence(source, color, focus, prompt = true, selectable = revealed)
+                    source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = true)
+                    else -> Heading(if (back) card.meaning else card.word, shortSize = 42)
                 }
-            }
-            Spacer(Modifier.height(if (editing) 12.dp else 64.dp))
-            when {
-                editing -> Heading(card.word, shortSize = 42)
-                source != null && !back -> Sentence(source, color, focus, prompt = true, selectable = revealed)
-                source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = true)
-                else -> Heading(if (back) card.meaning else card.word, shortSize = 42)
-            }
-            if (editing) EditMeaning(card) { editing = false }
-            // Lay out the whole answer at its final size so the example never slides down.
-            else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
-                if (revealed) {
-                    Spacer(Modifier.height(10.dp))
-                    when {
-                        source != null && back -> Sentence(source, color, focus, large = true)
-                        source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = false)
-                        else -> {
-                            val size = if (back) 27 else 23
-                            Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
-                                lineHeight = (size + 6).sp, fontWeight = Heavy)
+                if (editing) EditMeaning(card) { editing = false }
+                // Lay out the whole answer at its final size so the example never slides down.
+                else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
+                    if (revealed) {
+                        Spacer(Modifier.height(10.dp))
+                        when {
+                            source != null && back -> Sentence(source, color, focus, large = true)
+                            source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = false)
+                            else -> {
+                                val size = if (back) 27 else 23
+                                Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                                    lineHeight = (size + 6).sp, fontWeight = Heavy)
+                            }
+                        }
+                        if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                        if (card.image != null) {
+                            Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
                         }
                     }
-                    if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
-                    if (card.image != null) {
-                        Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
-                    }
+                    PictureStatus(card)
+                    if (revealed && source == null) Example(card, color)
+                    if (revealed) Notes(card, color)
                 }
-                PictureStatus(card)
-                if (revealed && source == null) Example(card, color)
-                if (revealed) Notes(card, color)
             }
         }
         Box(Modifier.fillMaxWidth().height(footerHeight), contentAlignment = Alignment.Center) {

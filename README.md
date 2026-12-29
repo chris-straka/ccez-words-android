@@ -26,9 +26,13 @@ In **Library**, the **Again** filter shows cards whose last daily grade was Agai
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 
-Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Speaker buttons use an installed offline voice. The settings button controls haptics, animations and grammar round length.
+Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. The settings button controls haptics, animations and grammar round length.
 
 ## Card options
+
+Open **⋮** on a review card for **Pronounce**. Reverse offers it after you reveal the answer. Library, Grammar and example sentences keep their speaker buttons.
+
+Speech uses an installed offline voice and requires headphones as the active output. For classic Bluetooth, Words may request Nearby devices permission when you press play to distinguish headphones from speakers. It stays silent if it cannot verify the output. Playback stops on disconnection. Connected earbuds can play even when out of your ears.
 
 Open **⋮** on a review card or in Library. **Edit translation** edits the answer in place. **Mark known** takes the card out of both review queues. Find it again in Library and select **Return to learning** to restore it.
 
