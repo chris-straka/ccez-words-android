@@ -6,6 +6,42 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HeadphoneSpeechTest {
+    private val source = Card("one", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
+    private val today = Session(Mode.DAILY, listOf(Round(source)))
+
+    @Test fun forwardReadsTheDisplayedPhraseOnce() {
+        val cue = ReviewCue(Mode.DAILY, "one", "fr", "déposer un passager")
+        assertEquals(cue, today.reviewCue(true))
+        assertEquals(cue, today.copy(revealed = true).reviewCue(true))
+        assertEquals(cue, today.copy(rounds = listOf(Round(source.copy(image = 1L)))).reviewCue(true))
+        assertNotEquals(cue, today.copy(rounds = listOf(Round(source.copy(id = "two")))).reviewCue(true))
+        assertEquals(cue.copy(mode = Mode.ALL), today.copy(mode = Mode.ALL).reviewCue(true))
+    }
+
+    @Test fun reverseWaitsForRevealAndNeverReadsTheEnglish() {
+        val reverse = today.copy(mode = Mode.REVERSE)
+        assertNull(reverse.reviewCue(true))
+        val answer = reverse.copy(revealed = true)
+        assertEquals(ReviewCue(Mode.REVERSE, "one", "fr", "déposer un passager"), answer.reviewCue(true))
+        assertNull(answer.reviewCue(false))
+    }
+
+    @Test fun speechMatchesTheDisplayedFormAndLanguage() {
+        val card = Card("verb", "de", "bleiben", "stay", "Wir bleiben hier.", form = "bleiben")
+        fun cue(c: Card) = today.copy(rounds = listOf(Round(c))).reviewCue(true)
+        assertEquals(ReviewCue(Mode.DAILY, "verb", "de", "Wir bleiben hier."), cue(card))
+        assertEquals("bleiben", cue(card.copy(line = "Anderes Beispiel."))?.text)
+        assertEquals("bleiben", cue(card.copy(line = ""))?.text)
+        assertEquals("Wir blieben hier.", cue(card.copy(line = "Wir blieben hier.", form = "blieben"))?.text)
+    }
+
+    @Test fun noAutoplayWhenOffOrOutsideNormalReview() {
+        assertNull(today.reviewCue(false))
+        assertNull(today.copy(index = 1).reviewCue(true))
+        assertNull(today.copy(index = 1, correcting = true, revealed = true).reviewCue(true))
+        assertNull(today.copy(mode = Mode.GRAMMAR, revealed = true).reviewCue(true))
+    }
+
     @Test fun personalAudioOnly() {
         for (type in listOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
             AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET)) assertTrue(isHeadset(type))

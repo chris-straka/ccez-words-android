@@ -127,6 +127,9 @@ internal fun Card.exampleCard(): Card? {
     }
 }
 
+internal fun Card.reviewExample(): Card? =
+    exampleCard()?.takeIf { lang != target && it.focusRange() != null }
+
 // Prefer the saved inflection. Don't highlight a fragment of an unrelated word.
 internal fun Card.focusRange(): IntRange? {
     val continuous = lang == "zh" || lang == "ja" || lang == "th"

@@ -35,7 +35,7 @@ internal fun isHeadset(type: Int, bluetoothClass: Int? = null): Boolean = when (
 
 internal fun sameOutput(expected: Int, routed: List<Int>) = routed.singleOrNull() == expected
 
-/** One request at a time, bound to the output selected when the user tapped. */
+/** One request at a time, bound to the original audio output. */
 internal class HeadphoneSpeech(
     private val context: Context,
     private val error: (String) -> Unit,
@@ -50,7 +50,8 @@ internal class HeadphoneSpeech(
     private var watching = false
     private var player: MediaPlayer? = null
     private var file: File? = null
-    private data class Request(val text: String, val lang: String, val output: Int)
+    private val prefs = context.getSharedPreferences("session", Context.MODE_PRIVATE)
+    private data class Request(val text: String, val lang: String, val output: Int, val automatic: Boolean)
     private var pending: Request? = null
 
     private val unplugged = object : BroadcastReceiver() {
@@ -81,12 +82,22 @@ internal class HeadphoneSpeech(
         return isHeadset(device.type, category)
     }
 
-    fun say(text: String, lang: String) {
+    fun say(text: String, lang: String) = request(text, lang, automatic = false)
+    fun autoplay(cue: ReviewCue) = request(cue.text, cue.lang, automatic = true)
+
+    private fun request(text: String, lang: String, automatic: Boolean) {
         stop()
-        val device = output() ?: return error("Connect headphones")
-        pending = Request(text, lang, device.id)
+        val device = output()
+        if (device == null || (!isHeadset(device.type) && device.type != AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)) {
+            if (!automatic) error("Connect headphones")
+            return
+        }
+        pending = Request(text, lang, device.id, automatic)
         if (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP && Build.VERSION.SDK_INT >= 31 &&
             context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+            // Allow explicit Pronounce to ask again, never prompt on every card.
+            if (automatic && prefs.getBoolean("askedBluetooth", false)) return stop()
+            prefs.edit().putBoolean("askedBluetooth", true).apply()
             askBluetooth()
             return
         }
@@ -188,8 +199,9 @@ internal class HeadphoneSpeech(
     }
 
     private fun fail(message: String = "Speech unavailable") {
+        val manual = pending?.automatic == false
         stop()
-        error(message)
+        if (manual) error(message)
     }
 
     fun stop() {

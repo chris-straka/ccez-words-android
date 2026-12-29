@@ -179,9 +179,8 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val card = round.card
     val back = s.mode == Mode.REVERSE
     val color = s.mode.color
-    val example = remember(card) { card.exampleCard() }
-    val focus = remember(example) { example?.focusRange() }
-    val source = example?.takeIf { card.lang != card.target && focus != null }
+    val source = remember(card) { card.reviewExample() }
+    val focus = remember(source) { source?.focusRange() }
     val english = remember(source) {
         if (source?.target == "en") EnglishFocus.ranges(source.meaning, source.translation) else emptyList()
     }

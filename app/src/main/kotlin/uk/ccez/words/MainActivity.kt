@@ -2,6 +2,7 @@ package uk.ccez.words
 
 import kotlinx.coroutines.launch
 
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 
 import android.os.Bundle
@@ -50,6 +51,16 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(primary = Rose, secondary = Mint, surface = Panel,
                 background = Night, onSurface = Ink, onBackground = Ink, surfaceVariant = Raised, onSurfaceVariant = Muted)) {
                 CompositionLocalProvider(LocalStudy provides model, LocalSpeak provides speech::say) {
+                    // Keep playback outside AnimatedContent so a departing card
+                    // cannot start speech or cancel the incoming card's audio.
+                    val session = model.modeFor(model.page)?.let(model::session)
+                    val cue = remember(session, model.autoplay) { session?.reviewCue(model.autoplay) }
+                    DisposableEffect(cue) {
+                        if (cue != null && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                            speech.autoplay(cue)
+                        }
+                        onDispose { speech.stop() }
+                    }
                     Words(model)
                 }
             }
@@ -178,17 +189,19 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 val buzz = feedback()
-                for (name in listOf("Haptics", "Animations")) {
-                    val haptic = name == "Haptics"
+                @Composable fun Toggle(name: String, checked: Boolean, change: (Boolean) -> Unit) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(name, Modifier.weight(1f), color = Ink, fontSize = 16.sp)
-                        Switch(if (haptic) model.haptics else model.motion, onCheckedChange = {
-                            if (haptic) model.haptics = it else model.motion = it
+                        Switch(checked, onCheckedChange = {
+                            change(it)
                             buzz(Touch.TICK)
                             model.settings()
                         })
                     }
                 }
+                Toggle("Autoplay with headphones", model.autoplay) { model.autoplay = it }
+                Toggle("Haptics", model.haptics) { model.haptics = it }
+                Toggle("Animations", model.motion) { model.motion = it }
             }
         })
 }

@@ -39,6 +39,17 @@ data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, 
     fun step(right: Boolean) = copy(index = index + 1, revealed = false, choice = "", correct = correct + if (right) 1 else 0)
 }
 
+// One cue per visible card. Forward reveal, schedule updates and picture
+// downloads keep the same cue. Distinct meanings can have identical text.
+internal data class ReviewCue(val mode: Mode, val id: String, val lang: String, val text: String)
+
+internal fun Session.reviewCue(enabled: Boolean): ReviewCue? {
+    if (!enabled || correcting || mode.exercise || (mode == Mode.REVERSE && !revealed)) return null
+    val card = current?.card ?: return null
+    val text = card.reviewExample()?.line ?: card.word
+    return ReviewCue(mode, card.id, card.lang, text)
+}
+
 internal fun List<Card>.reviewSession(mode: Mode, now: Long): Session? =
     eligible(mode, now).takeIf { it.isNotEmpty() }?.let { Session(mode, it.map(::Round)) }
 
@@ -68,6 +79,7 @@ class Study(app: Application) : AndroidViewModel(app) {
     var loading by mutableStateOf(true)
         private set
     var error by mutableStateOf<String?>(null)
+    var autoplay by mutableStateOf(prefs.getBoolean("autoplay", true))
     var haptics by mutableStateOf(prefs.getBoolean("haptic", true))
     var motion by mutableStateOf(prefs.getBoolean("motion", true))
     var limit by mutableIntStateOf(prefs.getInt("limit", 10).coerceIn(5, 10))
@@ -120,7 +132,8 @@ class Study(app: Application) : AndroidViewModel(app) {
     private fun today() = "$lang-${LocalDate.now()}"
 
     fun settings() {
-        prefs.edit().putBoolean("haptic", haptics).putBoolean("motion", motion).putInt("limit", limit).apply()
+        prefs.edit().putBoolean("haptic", haptics).putBoolean("motion", motion)
+            .putBoolean("autoplay", autoplay).putInt("limit", limit).apply()
     }
 
     fun language(code: String) {
