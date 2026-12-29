@@ -67,7 +67,7 @@ import kotlinx.coroutines.withContext
     val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
-    val ms = if (model.motion) 220 else 0
+    val ms = if (model.motion) 140 else 0
     val scroll = rememberScrollState()
     LaunchedEffect(revealed) { if (revealed) scroll.scrollTo(0) }
     val buzz = feedback()
@@ -110,17 +110,16 @@ import kotlinx.coroutines.withContext
             Spacer(Modifier.height(if (editing) 12.dp else 64.dp))
             Heading(if (back) card.meaning else card.word, shortSize = 42)
             if (editing) EditMeaning(card) { editing = false }
-            else {
-                AnimatedVisibility(revealed, enter = expandVertically(tween(ms)) + fadeIn(tween(ms))) {
-                    Column {
-                        Spacer(Modifier.height(10.dp))
-                        val size = if (back) 27 else 23
-                        Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
-                            lineHeight = (size + 6).sp, fontWeight = Heavy)
-                        if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
-                        if (card.image != null) {
-                            Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
-                        }
+            // Lay out the whole answer at its final size so the example never slides down.
+            else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
+                if (revealed) {
+                    Spacer(Modifier.height(10.dp))
+                    val size = if (back) 27 else 23
+                    Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                        lineHeight = (size + 6).sp, fontWeight = Heavy)
+                    if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
+                    if (card.image != null) {
+                        Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
                     }
                 }
                 PictureStatus(card)
