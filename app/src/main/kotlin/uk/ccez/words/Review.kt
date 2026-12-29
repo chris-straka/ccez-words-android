@@ -432,18 +432,27 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
     val trap = remember(card) { card.usageNote() }
     val sound = remember(card) { card.soundNote() }
     if (trap == null && sound == null) return
-    Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        if (trap != null) ComparisonLine("False friend", trap, Honey)
-        if (sound != null) ComparisonLine("Sounds like", sound, Sky)
+    Column(Modifier.padding(top = 15.dp).fillMaxWidth()
+        .background(Night.copy(alpha = .57f), RoundedCornerShape(16.dp))
+        .padding(horizontal = 14.dp)) {
+        if (trap != null) ComparisonLine(Mark.COMPARE, "False friend", trap, Honey)
+        if (trap != null && sound != null) HorizontalDivider(color = Ink.copy(alpha = .09f))
+        if (sound != null) ComparisonLine(Mark.WAVE, "Sounds like", sound, Sky)
     }
 }
 
-@Composable private fun ComparisonLine(label: String, detail: String, tint: Color) {
-    Text(buildAnnotatedString {
-        withStyle(SpanStyle(color = tint, fontWeight = Heavy, fontSize = 14.sp)) { append(label) }
-        append("  ")
-        append(detail)
-    }, color = Ink, fontSize = 16.sp, lineHeight = 22.sp)
+@Composable private fun ComparisonLine(icon: Mark, label: String, pair: WordPair, tint: Color) {
+    Row(Modifier.padding(vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+        Glyph(icon, tint, 20)
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(label, fontSize = 13.sp, lineHeight = 17.sp, fontWeight = Heavy, color = tint)
+            Text(buildAnnotatedString {
+                withStyle(SpanStyle(color = Ink, fontWeight = Heavy)) { append(pair.term) }
+                withStyle(SpanStyle(color = Muted.copy(alpha = .8f))) { append("  →  ") }
+                append(pair.meaning)
+            }, color = Muted, fontSize = 17.sp, lineHeight = 23.sp)
+        }
+    }
 }
 
 @Composable fun Notes(card: Card) {

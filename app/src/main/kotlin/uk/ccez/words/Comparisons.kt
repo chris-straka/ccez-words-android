@@ -1,9 +1,16 @@
 package uk.ccez.words
 
+data class WordPair(val term: String, val meaning: String)
+data class ComparisonKey(val lang: String, val target: String, val word: String, val meaning: String, val form: String)
+data class ComparisonsForCard(val key: ComparisonKey, val trap: WordPair?, val sound: WordPair?)
+
+internal fun Card.comparisonKey() = ComparisonKey(lang, target, word.trim(), meaning.trim(), form.trim().ifBlank { word.trim() })
+internal fun Card.syncedNotes() = comparisons?.takeIf { it.key == comparisonKey() }
+
 // Mirror comparisons.tsv in Words for Mac. Match complete spellings, including accents.
 private object Comparisons {
-    private val traps = mutableMapOf<Triple<String, String, String>, String>()
-    private val sounds = mutableMapOf<String, String>()
+    private val traps = mutableMapOf<Triple<String, String, String>, WordPair>()
+    private val sounds = mutableMapOf<String, WordPair>()
 
     init {
         val stream = checkNotNull(Card::class.java.getResourceAsStream("/comparisons.tsv"))
@@ -14,12 +21,12 @@ private object Comparisons {
                 val (kind, language, word, gloss, contrast) = fields
                 when (kind) {
                     "false" -> for (meaning in gloss.split('|')) {
-                        traps[Triple(language, word.normalize(), meaning.normalize())] = contrast
+                        traps[Triple(language, word.normalize(), meaning.normalize())] = WordPair(contrast, fields[5])
                     }
                     "sound" -> {
                         require(language == "fr")
-                        sounds[word.normalize()] = "$contrast · ${fields[5]}"
-                        sounds[contrast.normalize()] = "$word · $gloss"
+                        sounds[word.normalize()] = WordPair(contrast, fields[5])
+                        sounds[contrast.normalize()] = WordPair(word, gloss)
                     }
                     else -> error("Unexpected comparison type")
                 }
@@ -37,7 +44,7 @@ private object Comparisons {
         return prefix.firstOrNull(text::startsWith)?.let(text::removePrefix) ?: text
     }
 
-    fun trap(card: Card): String? {
+    fun trap(card: Card): WordPair? {
         if (card.target != "en" || card.lang !in setOf("fr", "de")) return null
         val term = card.word.bare(card.lang)
         return card.meaning.split(',', ';', '/', '；').firstNotNullOfOrNull {
@@ -45,7 +52,7 @@ private object Comparisons {
         }
     }
 
-    fun sound(card: Card): String? {
+    fun sound(card: Card): WordPair? {
         if (card.target != "en" || card.lang != "fr") return null
         // A conjugated form in the prompt can sound different from the headword.
         val source = card.reviewExample()
@@ -54,5 +61,5 @@ private object Comparisons {
     }
 }
 
-internal fun Card.usageNote(): String? = Comparisons.trap(this)
-internal fun Card.soundNote(): String? = Comparisons.sound(this)
+internal fun Card.usageNote(): WordPair? = Comparisons.trap(this) ?: syncedNotes()?.trap
+internal fun Card.soundNote(): WordPair? = Comparisons.sound(this) ?: syncedNotes()?.sound

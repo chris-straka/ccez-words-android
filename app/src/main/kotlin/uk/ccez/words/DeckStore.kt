@@ -93,6 +93,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     private val mirror = CompanionSync(app, source)
     @Volatile private var canSync = false
+    fun withComparisons(cards: List<Card>) = mirror.withComparisons(cards)
     fun sync(): Boolean = canSync && linked() && mirror.exchange(this)
 
     var canAct = false

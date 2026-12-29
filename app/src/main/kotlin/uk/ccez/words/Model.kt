@@ -32,6 +32,7 @@ data class Card(
     val target: String = "en", val image: Long? = null, val saved: Long = 0, val reviewed: Long = 0,
     val weak: Boolean = false, val forward: Schedule = Schedule(), val reverse: Schedule = Schedule(),
     val local: Boolean = false, val known: Boolean = false, val artState: String = "",
+    val comparisons: ComparisonsForCard? = null,
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     fun schedule(back: Boolean) = if (back) reverse else forward

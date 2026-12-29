@@ -1,56 +1,56 @@
 # False friends match one of the English meanings separated by |.
-# kind	language	headword	meanings	contrast
-false	fr	actuellement	currently|at present|right now	“Actually” is en fait.
-false	fr	librairie	bookstore|bookshop	A library is une bibliothèque.
-false	fr	attendre	wait for|wait	For “attend an event”, use assister à.
-false	fr	éventuellement	possibly|maybe	For “eventually”, use finir par or finalement.
-false	fr	avertissement	warning	An advertisement is une publicité.
-false	fr	raisin	grape|grapes	A raisin is un raisin sec.
-false	fr	sensible	sensitive	For “sensible”, use raisonnable.
-false	fr	décevoir	disappoint	To deceive someone is tromper quelqu’un.
-false	fr	location	rental|rental property	For a place, use endroit or emplacement.
-false	fr	rester	stay|remain	To rest is se reposer.
-false	fr	chair	flesh|flesh of a fruit|pulp	A chair is une chaise.
-false	fr	monnaie	change|small change|currency	For money in general, use argent.
-false	fr	humeur	mood|temper	A sense of humor is le sens de l’humour.
-false	fr	prévenir	warn|alert|notify	For “prevent someone from”, use empêcher quelqu’un de.
-false	fr	éloge	praise|tribute	Éloge can be any praise. A funeral eulogy is un éloge funèbre.
-false	fr	blessure	wound|injury	A blessing is une bénédiction.
-false	fr	blesser	hurt|injure|wound	To bless is bénir.
-false	fr	pain	bread	Physical pain is la douleur.
-false	fr	déception	disappointment	Deliberate deception is une tromperie.
-false	fr	prétendre	claim|assert	To pretend is faire semblant.
-false	fr	assister à	attend|witness	To help someone is aider quelqu’un.
-false	fr	préservatif	condom	A food preservative is un conservateur.
-false	fr	journée	day	A journey is un voyage.
-false	fr	issue	exit|outcome	A problem is un problème.
-false	fr	lecture	reading	A lecture can be une conférence.
-false	fr	collège	middle school|junior high school	A university is une université.
-false	fr	demander	ask|ask for	For a forceful demand, use exiger.
-false	fr	chance	luck	An opportunity is une occasion.
-false	fr	bras	arm|arms	A bra is un soutien-gorge.
-false	fr	coin	corner	A coin is une pièce de monnaie.
-false	de	bekommen	receive|get	To become is werden.
-false	de	Gift	poison	A gift is ein Geschenk.
-false	de	eventuell	possibly|maybe	For “eventually”, use schließlich or irgendwann.
-false	de	Chef	boss|manager	A cook is ein Koch or eine Köchin.
-false	de	brav	well-behaved|good	For courage, use mutig.
-false	de	See	lake	Die See means the sea. Der See means the lake.
-false	de	Rente	pension	Rent for an apartment is die Miete.
-false	de	fast	almost|nearly	For speed, use schnell.
-false	de	Rat	advice|council	A rat is eine Ratte.
-false	de	bald	soon	A bald head is eine Glatze.
-false	de	Spur	trace|track|lane|trail	A riding spur is ein Sporn.
-false	de	aktuell	current|up-to-date	For “actual”, use tatsächlich.
-false	de	Handy	cell phone|mobile phone	For “handy”, use praktisch.
-false	de	also	so|therefore	For “also”, use auch.
-false	de	Art	kind|type|way	Visual art is Kunst.
-false	de	Rock	skirt	A stone is ein Stein.
-false	de	Fabrik	factory	Fabric is Stoff.
-false	fr	actuel	current|present	For “actual”, use réel.
-false	fr	large	wide|broad	For big in general, use grand.
-false	fr	conducteur	driver	An orchestra conductor is un chef d’orchestre.
-false	fr	passer un examen	take an exam	To pass an exam is réussir un examen.
+# kind	language	headword	meanings	confusing word	equivalent
+false	fr	actuellement	currently|at present|right now	actually	en fait
+false	fr	librairie	bookstore|bookshop	a library	une bibliothèque
+false	fr	attendre	wait for|wait	to attend	assister à
+false	fr	éventuellement	possibly|maybe	eventually	finalement
+false	fr	avertissement	warning	an advertisement	une publicité
+false	fr	raisin	grape|grapes	a raisin	un raisin sec
+false	fr	sensible	sensitive	sensible	raisonnable
+false	fr	décevoir	disappoint	to deceive	tromper
+false	fr	location	rental|rental property	a location	un endroit
+false	fr	rester	stay|remain	to rest	se reposer
+false	fr	chair	flesh|flesh of a fruit|pulp	a chair	une chaise
+false	fr	monnaie	change|small change|currency	money	l’argent
+false	fr	humeur	mood|temper	humor	l’humour
+false	fr	prévenir	warn|alert|notify	to prevent someone from	empêcher quelqu’un de
+false	fr	éloge	praise|tribute	a funeral eulogy	un éloge funèbre
+false	fr	blessure	wound|injury	a blessing	une bénédiction
+false	fr	blesser	hurt|injure|wound	to bless	bénir
+false	fr	pain	bread	pain	la douleur
+false	fr	déception	disappointment	deception	la tromperie
+false	fr	prétendre	claim|assert	to pretend	faire semblant
+false	fr	assister à	attend|witness	to assist	aider
+false	fr	préservatif	condom	a food preservative	un conservateur
+false	fr	journée	day	a journey	un voyage
+false	fr	issue	exit|outcome	a problem	un problème
+false	fr	lecture	reading	a lecture	une conférence
+false	fr	collège	middle school|junior high school	a university	une université
+false	fr	demander	ask|ask for	to demand	exiger
+false	fr	chance	luck	an opportunity	une occasion
+false	fr	bras	arm|arms	a bra	un soutien-gorge
+false	fr	coin	corner	a coin	une pièce de monnaie
+false	de	bekommen	receive|get	to become	werden
+false	de	Gift	poison	a gift	ein Geschenk
+false	de	eventuell	possibly|maybe	eventually	schließlich
+false	de	Chef	boss|manager	a cook	ein Koch
+false	de	brav	well-behaved|good	brave	mutig
+false	de	See	lake	the sea	die See
+false	de	Rente	pension	rent	die Miete
+false	de	fast	almost|nearly	quickly	schnell
+false	de	Rat	advice|council	a rat	eine Ratte
+false	de	bald	soon	bald	kahl
+false	de	Spur	trace|track|lane|trail	a riding spur	ein Sporn
+false	de	aktuell	current|up-to-date	actual	tatsächlich
+false	de	Handy	cell phone|mobile phone	handy	praktisch
+false	de	also	so|therefore	also	auch
+false	de	Art	kind|type|way	art	die Kunst
+false	de	Rock	skirt	a stone	ein Stein
+false	de	Fabrik	factory	fabric	der Stoff
+false	fr	actuel	current|present	actual	réel
+false	fr	large	wide|broad	big	grand
+false	fr	conducteur	driver	an orchestra conductor	un chef d’orchestre
+false	fr	passer un examen	take an exam	to pass an exam	réussir un examen
 # Sounds are pairs. Each direction shows the other spelling and its meaning.
 # kind	language	spelling	meaning	other spelling	other meaning
 sound	fr	censé	supposed to	sensé	sensible

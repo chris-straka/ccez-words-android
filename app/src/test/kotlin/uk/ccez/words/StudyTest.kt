@@ -239,15 +239,26 @@ class StudyTest {
         assertNotNull(warn.usageNote())
         assertNull(warn.copy(meaning = "to prevent, to avert").usageNote())
         val chair = Card("c", "fr", "la chair", "flesh, pulp")
-        assertEquals("A chair is une chaise.", chair.usageNote())
-        assertEquals("cher · expensive or dear", chair.soundNote())
-        assertEquals("chair · flesh", chair.copy(word = "cher").soundNote())
-        assertEquals("guerre · war", chair.copy(word = "guère").soundNote())
+        assertEquals(WordPair("a chair", "une chaise"), chair.usageNote())
+        assertEquals(WordPair("cher", "expensive or dear"), chair.soundNote())
+        assertEquals(WordPair("chair", "flesh"), chair.copy(word = "cher").soundNote())
+        assertEquals(WordPair("guerre", "war"), chair.copy(word = "guère").soundNote())
         assertNull(chair.copy(word = "guere").soundNote())
         assertNull(chair.copy(lang = "de").soundNote())
         assertNull(chair.copy(target = "es").soundNote())
         assertNull(chair.copy(word = "sensé", line = "Elle est sensible.", form = "sensible").soundNote())
         assertNull(chair.copy(word = "transiger").soundNote())
+    }
+
+    @Test fun syncedComparisonsFollowTheMeaningAndSpokenForm() {
+        val original = Card("a", "fr", "mer", "sea")
+        val pair = WordPair("maire", "mayor")
+        val annotated = original.copy(comparisons = ComparisonsForCard(original.comparisonKey(), null, pair))
+        assertEquals(pair, annotated.copy(reviewed = 200L).syncedNotes()?.sound)
+        assertNull(annotated.copy(meaning = "other").syncedNotes())
+        assertNull(annotated.copy(form = "other").syncedNotes())
+        assertNull(annotated.copy(target = "de").syncedNotes())
+        assertNull(annotated.copy(lang = "es").syncedNotes())
     }
 
     @Test fun usageNotesOnlyMatchTheRightSenseAndLanguages() {

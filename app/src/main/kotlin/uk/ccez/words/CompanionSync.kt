@@ -31,12 +31,42 @@ private fun Card.record(): JSONObject {
 internal class CompanionSync(private val app: Context, private val source: Uri) {
     private var previous: Map<String, Card>? = null
 
+    private val cache = app.getSharedPreferences("reviewComparisons", Context.MODE_PRIVATE)
+
+    // Keep annotations separate from the grade outbox. An edit must never
+    // inherit a note for a different sense, even while offline.
+    fun withComparisons(cards: List<Card>): List<Card> {
+        val raw = cache.getString("items", null) ?: return cards
+        val byKey = runCatching { parseComparisons(JSONArray(raw)) }.getOrElse { return cards }
+        return cards.map { card ->
+            byKey[card.comparisonKey()]?.let { card.copy(comparisons = it) } ?: card
+        }
+    }
+
+    private fun parseComparisons(items: JSONArray) = buildMap {
+        fun JSONObject.pair(name: String): WordPair? {
+            val a = optJSONArray(name)?.takeIf { it.length() == 2 } ?: return null
+            val term = a.optString(0).trim()
+            val gloss = a.optString(1).trim()
+            return if (term.isEmpty() || gloss.isEmpty()) null else WordPair(term, gloss)
+        }
+        for (i in 0 until items.length()) {
+            val row = items.getJSONObject(i)
+            val key = ComparisonKey(row.getString("lang"), row.getString("target"),
+                row.getString("word"), row.getString("meaning"), row.getString("form"))
+            val notes = row.getJSONObject("notes")
+            put(key, ComparisonsForCard(key, notes.pair("trap"), notes.pair("sound")))
+        }
+    }
+
     @Synchronized fun exchange(store: DeckStore): Boolean {
         val cards = store.loadLocal().associateBy { it.id }
         val old = previous
         val changes = JSONArray()
         for ((id, card) in cards) if (old?.get(id) != card) changes.put(card.record())
-        val body = JSONObject().put("full", old == null).put("cards", changes)
+        val token = cache.getString("token", "")
+        var changed = false
+        val body = JSONObject().put("comparisonToken", token).put("full", old == null).put("cards", changes)
             .put("removed", JSONArray(old?.keys.orEmpty() - cards.keys))
         val input = File.createTempFile("send", ".tmp", app.cacheDir)
         val output = File.createTempFile("receive", ".tmp", app.cacheDir)
@@ -48,14 +78,25 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
                     check(app.contentResolver.call(source, "v1.sync", null, extras)?.getBoolean("ok") == true)
                 }
             }
-            JSONArray(output.readText())
+            val raw = output.readText()
+            if (raw.trimStart().startsWith("[")) JSONArray(raw) else {
+                val response = JSONObject(raw)
+                val grades = response.getJSONArray("patches")
+                val version = response.optString("comparisonToken")
+                response.optJSONArray("comparisons")?.let { items ->
+                    if (version.isNotEmpty() && version != token && runCatching { parseComparisons(items) }.isSuccess) {
+                        cache.edit().putString("items", items.toString()).putString("token", version).apply()
+                        changed = true
+                    }
+                }
+                grades
+            }
         } finally {
             input.delete()
             output.delete()
         }
         previous = cards
-        if (patches.length() == 0) return false
-        var changed = false
+        if (patches.length() == 0) return changed
         val db = store.writableDatabase
         db.beginTransaction()
         try {

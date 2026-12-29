@@ -183,12 +183,15 @@ class Study(app: Application) : AndroidViewModel(app) {
             try {
                 val local = withContext(Dispatchers.IO) { store.loadLocal() }
                 val other = withContext(Dispatchers.IO) { runCatching { store.loadLinked() } }
+                val annotated = withContext(Dispatchers.IO) {
+                    store.withComparisons(local + other.getOrDefault(emptyList())).sortedByDescending { it.saved }
+                }
                 if (revision != ticket) return@launch
                 canAct = other.isSuccess && store.canAct
                 canAsk = other.isSuccess && store.canAsk
                 canLearn = other.isSuccess && store.canLearn
                 if (other.isFailure) error = "Linked cards unavailable"
-                cards = (local + other.getOrDefault(emptyList())).sortedByDescending { it.saved }
+                cards = annotated
                 if (!prefs.contains("language") && cards.isNotEmpty()) {
                     language(cards.groupingBy { it.lang }.eachCount().maxBy { it.value }.key)
                 }
