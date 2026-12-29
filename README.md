@@ -26,15 +26,15 @@ In **Library**, the **Again** filter shows cards whose last daily grade was Agai
 
 **Grammar** offers French and German exercises. Quiz choices appear after three seconds or when you press **Show choices**. Each answer includes an explanation of both options and a translated example.
 
-Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Settings controls autoplay, haptics, animations and grammar round length.
+Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Settings controls reading aloud, haptics, animations and grammar round length.
 
 ## Card options
 
-**Autoplay with headphones** is on by default. Today and Review all read the original sentence or word when a card appears. Reverse waits for you to reveal the answer. Turn autoplay off in Settings to keep playback manual.
+**Read aloud with headphones** is on by default. Today and Review all read the original sentence or word when a card appears. Reverse waits for you to reveal the answer. Turn this off in Settings to keep playback manual.
 
 Open **⋮** on a review card for **Pronounce** to hear the word again. Reverse offers it after you reveal the answer. Library, Grammar and example sentences keep their speaker buttons.
 
-Speech uses an installed offline voice and requires headphones as the active output. For classic Bluetooth, Words may request Nearby devices permission once for autoplay to distinguish headphones from speakers. You can retry with **Pronounce**. It stays silent if it cannot verify the output. Playback stops on disconnection. Connected earbuds can play even when out of your ears.
+Speech uses an installed offline voice and requires headphones as the active output. Words uses the active Android audio output without requesting Nearby devices access. Classic Bluetooth shares an output type with cars and speakers, so Words checks the audio output name and stays silent for unrecognized names. Playback stops on disconnection. Connected earbuds can play even when out of your ears.
 
 Open **⋮** on a review card or in Library. **Edit translation** edits the answer in place. **Mark known** takes the card out of both review queues. Find it again in Library and select **Return to learning** to restore it.
 
@@ -44,7 +44,7 @@ With a compatible companion, **Suggest meanings** can draft extra English meanin
 
 ## Privacy and storage
 
-Words requires no account or internet permission. Local cards and review dates live on the device. Uninstalling clears them. Speech goes to the Android speech engine during autoplay or when you press play. The app requests a voice that works offline.
+Words requires no account or internet permission. Local cards and review dates live on the device. Uninstalling clears them. Words uses the Android speech engine when reading aloud. The app requests a voice that works offline.
 
 An optional signed companion can provide linked cards on the same device. Words verifies its signing certificate before reading the deck or submitting grades. Linked cards and their schedules belong to the companion. Translation edits, known status and split cards are saved there too. With a compatible companion, **Add to learning** saves a selected word and its sentence there. When the signed companion supports deck sync, it also mirrors manually created cards, examples, known status and both review schedules to your paired devices. The phone owns card content. Reviews from either device update the appropriate schedule when connected. Without the companion the deck stays on this device.
 

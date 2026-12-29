@@ -1,6 +1,5 @@
 package uk.ccez.words
 
-import android.bluetooth.BluetoothClass.Device
 import android.media.AudioDeviceInfo
 import org.junit.Assert.*
 import org.junit.Test
@@ -50,13 +49,16 @@ class HeadphoneSpeechTest {
             AudioDeviceInfo.TYPE_UNKNOWN)) assertFalse(isHeadset(type))
     }
 
-    @Test fun classicBluetoothRequiresARecognizedHeadset() {
+    @Test fun classicBluetoothUsesOnlyTheAudioOutputName() {
         val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
-        assertTrue(isHeadset(bluetooth, Device.AUDIO_VIDEO_HEADPHONES))
-        assertTrue(isHeadset(bluetooth, Device.AUDIO_VIDEO_WEARABLE_HEADSET))
-        assertFalse(isHeadset(bluetooth, Device.AUDIO_VIDEO_CAR_AUDIO))
-        assertFalse(isHeadset(bluetooth, Device.AUDIO_VIDEO_LOUDSPEAKER))
-        assertFalse(isHeadset(bluetooth))
+        for (name in listOf("soundcore P20i", "SOUNDCORE-P20I", "Galaxy Buds2 Pro", "AirPods Pro",
+            "Bluetooth Headphones", "Wireless Earbuds", "WH-1000XM5"))
+            assertTrue(name, isHeadset(bluetooth, name))
+        for (name in listOf("", "Bluetooth", "Car audio", "soundcore Motion+", "Headphones Speaker",
+            "soundcore P20i-X car", "soundcore P20i2", "Living room TV"))
+            assertFalse(name, isHeadset(bluetooth, name))
+        assertFalse(isHeadset(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, "Wireless Headphones"))
+        assertFalse(isHeadset(AudioDeviceInfo.TYPE_BLE_SPEAKER, "soundcore P20i"))
     }
 
     @Test fun neverPlayAfterADisconnectSwitchOrSecondOutput() {

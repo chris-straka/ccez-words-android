@@ -6,7 +6,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 
 import android.os.Bundle
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -35,16 +34,11 @@ val LocalSpeak = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> 
 
 class MainActivity : ComponentActivity() {
     private val model: Study by viewModels()
-    private val bluetooth = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        speech.permissionResult(it)
-    }
     private lateinit var speech: HeadphoneSpeech
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        speech = HeadphoneSpeech(applicationContext, { model.error = it }) {
-            bluetooth.launch(android.Manifest.permission.BLUETOOTH_CONNECT)
-        }
+        speech = HeadphoneSpeech(applicationContext) { model.error = it }
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
         setContent {
@@ -199,7 +193,7 @@ class MainActivity : ComponentActivity() {
                         })
                     }
                 }
-                Toggle("Autoplay with headphones", model.autoplay) { model.autoplay = it }
+                Toggle("Read aloud with headphones", model.autoplay) { model.autoplay = it }
                 Toggle("Haptics", model.haptics) { model.haptics = it }
                 Toggle("Animations", model.motion) { model.motion = it }
             }
