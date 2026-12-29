@@ -127,7 +127,9 @@ internal fun Card.focusRange(): IntRange? {
         var start = line.indexOf(term, ignoreCase = true)
         while (start >= 0) {
             val end = start + term.length
-            if (continuous || (line.getOrNull(start - 1)?.isLetter() != true && line.getOrNull(end)?.isLetter() != true))
+            // Korean case particles attach to the saved noun.
+            if (continuous || (line.getOrNull(start - 1)?.isLetter() != true &&
+                    (line.getOrNull(end)?.isLetter() != true || (lang == "ko" && term == form))))
                 return start until end
             start = line.indexOf(term, end, ignoreCase = true)
         }

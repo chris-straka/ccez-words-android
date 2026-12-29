@@ -164,6 +164,23 @@ class StudyTest {
         assertEquals("", card.copy(line = card.word).contextLine())
     }
 
+    @Test fun englishPromptsLocateTheMeaningWithoutHighlightingAnObject() {
+        fun match(gloss: String, line: String) = EnglishFocus.ranges(gloss, line).map { line.substring(it) }
+        assertEquals(listOf("drop off"), match("to drop off", "drop off a passenger"))
+        assertEquals(listOf("drop", "off"), match("to drop off", "I’ll drop you off at the station."))
+        assertEquals(listOf("puts", "down"), match("to put down", "She puts her bag down on the table."))
+        assertEquals(listOf("deposed"), match("to depose, to remove from power", "They deposed the king."))
+        assertEquals(listOf("file"), match("to file, to submit", "He wants to file a complaint."))
+        assertEquals(listOf("took"), match("to take", "They took a break."))
+        assertEquals(listOf("spoke"), match("to speak", "They spoke yesterday."))
+        assertTrue(match("to drop off", "Watch it drop. Off we go!").isEmpty())
+        assertEquals(listOf("pension contributions"), match("pension contribution", "My pension contributions grew."))
+        assertTrue(match("to file", "This profile is mine.").isEmpty())
+        assertTrue(match("to drop off", "He dropped a note. She's off work.").isEmpty())
+        assertTrue(match("light", "The light is light.").isEmpty())
+        assertTrue(match("of which", "The park he lives near.").isEmpty())
+    }
+
     @Test fun promptsKeepTheirOwnPhraseAndHighlightOnlyTheTarget() {
         val drop = Card("drop", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
         val file = drop.copy(id = "file", meaning = "to file", cue = "déposer plainte")
@@ -184,6 +201,7 @@ class StudyTest {
         assertEquals(line.lastIndexOf("serrer") until line.lastIndex, verb.copy(line = line).focusRange())
         assertNull(verb.copy(line = "Desserrer la vis.").focusRange())
         assertEquals(5..5, Card("b", "zh", "书", "book", "她买了一本书。").focusRange())
+        assertEquals(0..1, Card("k", "ko", "시간", "time", "시간이 없어요.").focusRange())
     }
 
     @Test fun usageNotesOnlyMatchTheRightSenseAndLanguages() {

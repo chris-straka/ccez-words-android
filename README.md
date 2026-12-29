@@ -10,9 +10,11 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 ## Review
 
-**Today** goes through every due card. When a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Otherwise you see the word alone. Tap the card to reveal the meaning, translation and any saved picture. You can then select words in the sentence.
+**Today** goes through every due card. When a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Tap to reveal the English sentence and any saved picture. **Reverse** starts with the English sentence and reveals the original. Each side highlights the part to translate. You can select words in the original after reveal.
 
-Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse recall starts with the translation and keeps its own schedule.
+Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, it uses the short meaning instead. Cards without a usable example use the word and meaning.
+
+Again brings it back in ten minutes. Good starts at one day and Easy at four. Later intervals grow with successful reviews. Reverse keeps its own schedule.
 
 After revealing a card in **Today** or **Reverse**, swipe left for Again, right for Easy, or up or down for Good. The card follows your finger and the pending grade lights up. Lift to grade, or drag back until the highlight clears to cancel. Long answers scroll first. At the edge, start a new swipe in that direction for Good. The buttons also work.
 

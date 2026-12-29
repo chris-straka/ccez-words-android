@@ -181,7 +181,10 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
     val color = s.mode.color
     val example = remember(card) { card.exampleCard() }
     val focus = remember(example) { example?.focusRange() }
-    val sentencePrompt = !back && card.lang != card.target && focus != null
+    val source = example?.takeIf { card.lang != card.target && focus != null }
+    val english = remember(source) {
+        if (source?.target == "en") EnglishFocus.ranges(source.meaning, source.translation) else emptyList()
+    }
     val speak = LocalSpeak.current
     val revealed = s.revealed
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -237,27 +240,33 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 }
             }
             Spacer(Modifier.height(if (editing) 12.dp else 64.dp))
-            if (sentencePrompt && example != null && !editing) {
-                Sentence(example, color, focus, prompt = true, selectable = revealed)
-            } else Heading(if (back) card.meaning else card.word, shortSize = 42)
+            when {
+                editing -> Heading(card.word, shortSize = 42)
+                source != null && !back -> Sentence(source, color, focus, prompt = true, selectable = revealed)
+                source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = true)
+                else -> Heading(if (back) card.meaning else card.word, shortSize = 42)
+            }
             if (editing) EditMeaning(card) { editing = false }
             // Lay out the whole answer at its final size so the example never slides down.
             else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
                 if (revealed) {
                     Spacer(Modifier.height(10.dp))
-                    val size = if (back) 27 else 23
-                    Text(if (back) card.word else card.meaning, color = if (sentencePrompt) Ink else color, fontSize = size.sp,
-                        lineHeight = (size + 6).sp, fontWeight = Heavy)
-                    if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
-                    if (sentencePrompt && example != null && example.translation.isNotBlank()) {
-                        Text(example.translation, Modifier.padding(top = 5.dp), fontSize = 17.sp, lineHeight = 23.sp, color = Muted)
+                    when {
+                        source != null && back -> Sentence(source, color, focus, large = true)
+                        source != null && english.isNotEmpty() -> EnglishSentence(source.translation, english, color, prompt = false)
+                        else -> {
+                            val size = if (back) 27 else 23
+                            Text(if (back) card.word else card.meaning, color = color, fontSize = size.sp,
+                                lineHeight = (size + 6).sp, fontWeight = Heavy)
+                        }
                     }
+                    if (card.reading.isNotBlank()) Text(card.reading, color = Muted, fontSize = 16.sp)
                     if (card.image != null) {
                         Picture(card.image, Modifier.padding(top = 15.dp).heightIn(max = 176.dp))
                     }
                 }
                 PictureStatus(card)
-                if (revealed && !sentencePrompt) Example(card, color)
+                if (revealed && source == null) Example(card, color)
                 if (revealed) Notes(card, color)
             }
         }

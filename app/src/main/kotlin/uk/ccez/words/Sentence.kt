@@ -15,6 +15,25 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private fun promptStyle(length: Int): TextStyle {
+    val size = when {
+        length > 90 -> 22
+        length > 38 -> 26
+        length > 15 -> 30
+        else -> 36
+    }
+    return TextStyle(color = Ink, fontSize = size.sp, fontWeight = Heavy, lineHeight = (size + 7).sp)
+}
+
+@Composable internal fun EnglishSentence(line: String, ranges: List<IntRange>, tint: Color, prompt: Boolean) {
+    val text = buildAnnotatedString {
+        append(line)
+        ranges.forEach { addStyle(SpanStyle(color = tint, fontWeight = FontWeight.Bold), it.first, it.last + 1) }
+    }
+    BasicText(text, Modifier.fillMaxWidth(), style = if (prompt) promptStyle(line.length) else
+        TextStyle(color = Ink, fontSize = 23.sp, lineHeight = 30.sp))
+}
+
 @Composable internal fun Sentence(
     card: Card, tint: Color, focus: IntRange?, large: Boolean = false,
     prompt: Boolean = false, selectable: Boolean = true,
@@ -37,17 +56,10 @@ import androidx.compose.ui.unit.sp
             }, range.first, range.last + 1)
         }
     }
-    val size = when {
-        !prompt -> if (large) 25 else 19
-        line.length > 90 -> 22
-        line.length > 38 -> 26
-        line.length > 15 -> 30
-        else -> 36
-    }
-    BasicText(text, Modifier.fillMaxWidth(), style = TextStyle(
-        color = Ink, fontSize = size.sp,
-        fontWeight = if (prompt || large) FontWeight.SemiBold else FontWeight.Normal,
-        lineHeight = (size + if (large) 6 else 7).sp))
+    BasicText(text, Modifier.fillMaxWidth(), style = if (prompt) promptStyle(line.length) else TextStyle(
+        color = Ink, fontSize = if (large) 25.sp else 19.sp,
+        fontWeight = if (large) Heavy else FontWeight.Normal,
+        lineHeight = if (large) 31.sp else 26.sp))
     selection?.let { range ->
         val term = line.substring(range)
         val requester = remember { BringIntoViewRequester() }
