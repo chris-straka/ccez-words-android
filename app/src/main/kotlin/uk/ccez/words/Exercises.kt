@@ -1,0 +1,51 @@
+package uk.ccez.words
+
+// The answer and explanation are authored together. Shuffle their positions at session start.
+val questions = buildList {
+    fun friends(lang: String, word: String, meaning: String, trap: String, tip: String, example: String) =
+        add(Question(lang, Mode.FRIENDS, word, meaning, trap, tip, example))
+    fun grammar(lang: String, sentence: String, answer: String, trap: String, tip: String, translation: String) =
+        add(Question(lang, Mode.GRAMMAR, sentence, answer, trap, tip, translation))
+
+    friends("fr", "actuellement", "currently", "actually", "Use en fait for “actually”.", "Je travaille actuellement à Lyon.")
+    friends("fr", "une librairie", "a bookstore", "a library", "Borrow books at une bibliothèque.", "J’ai acheté ce livre à la librairie.")
+    friends("fr", "attendre", "to wait for", "to attend", "To attend a concert is assister à un concert.", "J’attends le train.")
+    friends("fr", "éventuellement", "possibly", "eventually", "For an outcome over time, try finir par.", "On pourrait éventuellement partir plus tôt.")
+    friends("fr", "un avertissement", "a warning", "an advertisement", "An advertisement is une publicité.", "Le joueur a reçu un avertissement.")
+    friends("fr", "un raisin", "a grape", "a raisin", "A raisin is un raisin sec.", "Le raisin est mûr.")
+    friends("fr", "sensible", "sensitive", "sensible", "For a sensible decision, use raisonnable.", "Il est sensible au bruit.")
+    friends("fr", "décevoir", "to disappoint", "to deceive", "To mislead someone is tromper quelqu’un.", "J’ai peur de te décevoir.")
+    friends("fr", "une location", "a rental", "a location", "Use un endroit or un emplacement for a place.", "Nous cherchons une location pour juillet.")
+    friends("fr", "rester", "to stay", "to rest", "To take a rest is se reposer.", "Tu peux rester ici.")
+    friends("de", "bekommen", "to receive", "to become", "To become is werden.", "Ich habe eine Nachricht bekommen.")
+    friends("de", "das Gift", "poison", "a gift", "A present is ein Geschenk.", "Das Gift wirkt schnell.")
+    friends("de", "eventuell", "possibly", "eventually", "For an eventual outcome, use schließlich.", "Eventuell komme ich später.")
+    friends("de", "der Chef", "the boss", "the cook", "A professional cook is ein Koch or eine Köchin.", "Mein Chef ist im Büro.")
+    friends("de", "brav", "well-behaved", "brave", "For courage, use mutig.", "Der Hund ist sehr brav.")
+    friends("de", "der See", "the lake", "the sea", "Die See means the sea. The article changes the meaning.", "Der See ist zugefroren.")
+    friends("de", "die Rente", "a pension", "rent", "Rent for an apartment is die Miete.", "Seine Rente reicht aus.")
+    friends("de", "fast", "almost", "quickly", "Use schnell for speed.", "Wir sind fast da.")
+    friends("de", "der Rat", "advice", "a rat", "A rat is eine Ratte.", "Danke für deinen Rat.")
+    friends("de", "bald", "soon", "hairless", "A bald head is eine Glatze.", "Bis bald!")
+
+    grammar("fr", "Ils n’opèrent ____ le dimanche.", "pas", "de", "Ne … pas surrounds the verb for a simple negative.", "They don’t operate on Sundays.")
+    grammar("fr", "J’____ ai marre de cette pluie.", "en", "y", "Keep en with avoir in the expression en avoir marre.", "I’m fed up with this rain.")
+    grammar("fr", "Voici le livre ____ je parle.", "dont", "que", "Parler de needs de. Dont carries that de.", "Here’s the book I’m talking about.")
+    grammar("fr", "C’est le parc près ____ j’habite.", "duquel", "dont", "Keep près de together. De + lequel becomes duquel.", "It’s the park I live near.")
+    grammar("fr", "Nous ____ emmenions à la gare.", "vous", "votre", "Vous is the person being taken. Votre goes before a noun.", "We were taking you to the station.")
+    grammar("fr", "Il faut que tu ____ là.", "sois", "es", "Il faut que calls for the subjunctive.", "You need to be there.")
+    grammar("fr", "Si j’avais le temps, je ____.", "viendrais", "viendrai", "An imagined condition in the imperfect pairs with the conditional.", "If I had time, I would come.")
+    grammar("fr", "Les clés que j’ai ____ sont ici.", "perdues", "perdu", "Les clés comes before avoir as the direct object, so perdu agrees.", "The keys I lost are here.")
+    grammar("fr", "Tu penses à ton voyage ? Oui, j’____ pense.", "y", "en", "Y stands for à plus a thing.", "Are you thinking about your trip? Yes, I am.")
+    grammar("fr", "Il est parti ____ une heure.", "il y a", "depuis", "Il y a marks a completed event that long ago.", "He left an hour ago.")
+    grammar("de", "Heute ____ zu Hause.", "bleibe ich", "ich bleibe", "Heute takes the first position. The verb comes next.", "I’m staying home today.")
+    grammar("de", "Wir haben beschlossen, hier ____ bleiben.", "zu", "für", "Beschließen takes a second action with zu and an infinitive.", "We decided to stay here.")
+    grammar("de", "Ich weiß, dass er morgen ____.", "kommt", "kommen", "Dass puts the conjugated verb at the end. Er takes kommt.", "I know he’s coming tomorrow.")
+    grammar("de", "Er ruft mich heute ____.", "an", "zu", "Anrufen splits in a main clause. An moves to the end.", "He’ll call me today.")
+    grammar("de", "Ich habe vergessen, dich ____.", "anzurufen", "zu anrufen", "Zu goes between an and rufen.", "I forgot to call you.")
+    grammar("de", "Ich fahre mit ____ Zug.", "dem", "den", "Mit always takes the dative.", "I’m traveling by train.")
+    grammar("de", "Das Buch liegt auf ____ Tisch.", "dem", "den", "For the location of the book, auf takes the dative.", "The book is on the table.")
+    grammar("de", "Ich lege das Buch auf ____ Tisch.", "den", "dem", "For a destination, auf takes the accusative.", "I put the book on the table.")
+    grammar("de", "Obwohl es regnet, ____ spazieren.", "gehen wir", "wir gehen", "The opening clause takes one position. The main verb comes next.", "Although it’s raining, we’re going for a walk.")
+    grammar("de", "Sie ____ gestern nach Berlin gefahren.", "ist", "hat", "Travel to a destination uses sein with gefahren.", "She went to Berlin yesterday.")
+}
