@@ -8,7 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ccez-lang-core = { git = "https://github.com/chris-straka/ccez-lang-core", tag = "v0.2.2", default-features = false }
+ccez-lang-core = { git = "https://github.com/chris-straka/ccez-lang-core", tag = "v0.2.7", default-features = false }
 serde_json = "1"
 jni = { version = "0.21", optional = true }
 

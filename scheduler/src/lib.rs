@@ -64,6 +64,31 @@ mod android {
         sys::jstring,
     };
 
+    // Selection offsets from Android are UTF-16 code units, as on the wire.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_uk_ccez_words_WordsClock_selection(
+        mut env: JNIEnv,
+        _: JObject,
+        raw: JString,
+        start: i32,
+        end: i32,
+    ) -> jstring {
+        let result = (|| -> jni::errors::Result<_> {
+            let text: String = env.get_string(&raw)?.into();
+            let data = ccez_lang_core::selection::selected(&text, start as usize, end as usize)
+                .map(|(term, context)| {
+                    let sentence = context
+                        .as_ref()
+                        .and_then(|c| c["sentence"].as_str())
+                        .unwrap_or("");
+                    format!("{term}\n{sentence}")
+                })
+                .unwrap_or_default();
+            Ok(env.new_string(data)?.into_raw())
+        })();
+        result.unwrap_or(std::ptr::null_mut())
+    }
+
     // A single call for standalone cards. Kotlin keeps the snapshot opaque.
     #[unsafe(no_mangle)]
     pub extern "system" fn Java_uk_ccez_words_WordsClock_step(
