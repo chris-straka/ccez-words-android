@@ -222,13 +222,12 @@ class StudyTest {
         assertNull(answer(verb.copy(translation = verb.line)))
     }
 
-    @Test fun englishParaphrasesCanUseTheSentenceWithoutShowingTheAnswer() {
-        val bank = Card("bank", "en", "bank", "shore", "We sat on the river bank.", "We sat on the shore.")
-        assertEquals(bank, bank.reviewExample())
-        assertTrue(bank.reviewExample()!!.reviewTranslation()!!.canPrompt)
-        assertNull(bank.copy(line = "The bank is the shore.").reviewExample())
-        assertNull(bank.copy(translation = bank.line).reviewExample())
-        assertNull(bank.copy(line = "We sat on the riverbank.").reviewExample())
+    @Test fun sentencePromptsRequireDifferentLanguages() {
+        val verb = Card("s", "fr", "sortir", "to leave", "Il faut sortir.", "We have to leave.")
+        assertEquals(verb, verb.reviewExample())
+        assertTrue(verb.reviewExample()!!.reviewTranslation()!!.canPrompt)
+        assertNull(verb.copy(lang = "en").reviewExample())
+        assertNull(verb.copy(target = "fr").reviewExample())
     }
 
     @Test fun shortAnswersLeaveTheSavedMeaningAvailableForMatchingAndEditing() {

@@ -10,9 +10,9 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 ## Review
 
-**Today** goes through every due card. When a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Tap to reveal the English sentence directly below the prompt, followed by any saved picture. **Reverse** starts with the English sentence and reveals the original. Each side highlights the part to translate. You can select words in the original after reveal.
+**Today** goes through every due card. When the two languages differ and a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Tap to reveal the English sentence directly below the prompt, followed by any saved picture. **Reverse** starts with the English sentence and reveals the original. Each side highlights the part to translate. You can select words in the original after reveal.
 
-Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, Today shows the translation with the short meaning underneath. Reverse starts with the short meaning in that case and shows both sentences after reveal. English words can use English examples and paraphrases too. Cards without a usable example use the word and meaning. A linked example with several equivalent labels shows one short answer when the translation cannot be highlighted. Editing keeps the full set.
+Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, Today shows the translation with the short meaning underneath. Reverse starts with the short meaning in that case and shows both sentences after reveal. Cards without a usable example use the word and meaning. A linked example with several equivalent labels shows one short answer when the translation cannot be highlighted. Editing keeps the full set.
 
 The buttons show when the word will return. A new card starts with two minutes for Again, ten minutes for Good and sixteen days for Easy. Later intervals follow the shared FSRS schedule, including offline. Reverse keeps its own history. A correction replaces the previous grade.
 

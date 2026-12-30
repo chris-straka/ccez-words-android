@@ -128,13 +128,8 @@ internal fun Card.exampleCard(): Card? {
     }
 }
 
-internal fun Card.reviewExample(): Card? {
-    val example = exampleCard()?.takeIf { it.focusRange() != null } ?: return null
-    // An English example can teach an English word through a paraphrase.
-    // Keep the short prompt when the sentence already contains the answer.
-    if (lang == target && target == "en" && EnglishFocus.ranges(meaning, example.line).isNotEmpty()) return null
-    return example
-}
+internal fun Card.reviewExample(): Card? =
+    exampleCard()?.takeIf { lang != target && it.focusRange() != null }
 
 // Only linked examples use comma-separated labels for a single sense.
 // Keep the original answer for edits, matching, sync and free-form local cards.
