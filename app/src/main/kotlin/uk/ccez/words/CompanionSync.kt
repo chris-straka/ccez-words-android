@@ -36,10 +36,23 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
     // Keep annotations separate from the grade outbox. An edit must never
     // inherit a note for a different sense, even while offline.
     fun withComparisons(cards: List<Card>): List<Card> {
-        val raw = cache.getString("items", null) ?: return cards
-        val byKey = runCatching { parseComparisons(JSONArray(raw)) }.getOrElse { return cards }
+        val byKey = runCatching { parseComparisons(JSONArray(cache.getString("items", "[]"))) }.getOrDefault(emptyMap())
+        val practice = runCatching { parsePractice(JSONArray(cache.getString("practice", "[]"))) }.getOrDefault(emptyMap())
         return cards.map { card ->
-            byKey[card.comparisonKey()]?.let { card.copy(comparisons = it) } ?: card
+            card.copy(comparisons = byKey[card.comparisonKey()],
+                practice = if (card.local || card.known) null else practice[card.exampleKey()])
+        }
+    }
+
+    private fun parsePractice(items: JSONArray) = buildMap<ExampleKey, Practice> {
+        for (i in 0 until items.length()) {
+            val row = items.getJSONObject(i)
+            val word = row.getString("word").trim()
+            val term = ComparisonKey(row.getString("lang"), "en", word, row.getString("meaning").trim(),
+                row.getString("form").trim().ifBlank { word })
+            val key = ExampleKey(term, row.getString("original"), row.getString("english"))
+            val s = row.getJSONObject("sample")
+            put(key, Practice(s.getString("line"), s.getString("translation"), s.getString("focus")))
         }
     }
 
@@ -66,7 +79,8 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
         for ((id, card) in cards) if (old?.get(id) != card) changes.put(card.record())
         val token = cache.getString("token", "")
         var changed = false
-        val body = JSONObject().put("comparisonToken", token).put("full", old == null).put("cards", changes)
+        val practiceToken = cache.getString("practiceToken", "")
+        val body = JSONObject().put("practiceToken", practiceToken).put("comparisonToken", token).put("full", old == null).put("cards", changes)
             .put("removed", JSONArray(old?.keys.orEmpty() - cards.keys))
         val input = File.createTempFile("send", ".tmp", app.cacheDir)
         val output = File.createTempFile("receive", ".tmp", app.cacheDir)
@@ -86,6 +100,13 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
                 response.optJSONArray("comparisons")?.let { items ->
                     if (version.isNotEmpty() && version != token && runCatching { parseComparisons(items) }.isSuccess) {
                         cache.edit().putString("items", items.toString()).putString("token", version).apply()
+                        changed = true
+                    }
+                }
+                val next = response.optString("practiceToken")
+                response.optJSONArray("practice")?.let { items ->
+                    if (next.isNotEmpty() && next != practiceToken && runCatching { parsePractice(items) }.isSuccess) {
+                        cache.edit().putString("practice", items.toString()).putString("practiceToken", next).apply()
                         changed = true
                     }
                 }

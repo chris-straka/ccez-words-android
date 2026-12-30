@@ -33,6 +33,7 @@ data class Card(
     val weak: Boolean = false, val forward: Schedule = Schedule(), val reverse: Schedule = Schedule(),
     val local: Boolean = false, val known: Boolean = false, val artState: String = "",
     val comparisons: ComparisonsForCard? = null,
+    val practice: Practice? = null,
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     fun schedule(back: Boolean) = if (back) reverse else forward
@@ -144,7 +145,9 @@ internal data class ReviewTranslation(val text: String, val focus: List<IntRange
 
 internal fun Card.reviewTranslation(): ReviewTranslation? {
     if (translation.isBlank() || translation.trim().equals(line.trim(), ignoreCase = true)) return null
-    val ranges = if (target == "en") EnglishFocus.ranges(meaning, translation) else emptyList()
+    val range = practice?.takeIf { it.line == line && it.translation == translation && it.focus.isNotBlank() }
+        ?.let { p -> translation.indexOf(p.focus).takeIf { it >= 0 }?.let { it until it + p.focus.length } }
+    val ranges = if (range != null) listOf(range) else if (target == "en") EnglishFocus.ranges(meaning, translation) else emptyList()
     if (ranges.isEmpty() && translation.trim().equals(meaning.trim(), ignoreCase = true)) return null
     return ReviewTranslation(translation, ranges)
 }

@@ -46,7 +46,7 @@ internal data class ReviewCue(val mode: Mode, val id: String, val lang: String, 
 internal fun Session.reviewCue(enabled: Boolean): ReviewCue? {
     if (!enabled || correcting || mode.exercise || (mode == Mode.REVERSE && !revealed)) return null
     val card = current?.card ?: return null
-    val text = card.reviewExample()?.line ?: card.word
+    val text = card.forReview().reviewExample()?.line ?: card.word
     return ReviewCue(mode, card.id, card.lang, text)
 }
 
@@ -201,7 +201,10 @@ class Study(app: Application) : AndroidViewModel(app) {
                     val last = s.last?.takeIf { result -> deck.any { result.matches(it, s.mode == Mode.REVERSE) } }
                     if (s.done) return s.copy(last = last)
                     val candidates = deck.eligible(s.mode, now).associateBy { it.id }
-                    val next = s.rounds.drop(s.index).mapNotNull { candidates[it.card.id]?.let(::Round) }
+                    val visible = s.rounds.getOrNull(s.index)?.card
+                    val next = s.rounds.drop(s.index).mapNotNull {
+                        candidates[it.card.id]?.keepVisible(visible)?.let(::Round)
+                    }
                     val correcting = s.correcting && last != null
                     if (next.isEmpty() && !correcting) return null
                     return s.copy(rounds = s.rounds.take(s.index) + next, last = last, correcting = correcting,

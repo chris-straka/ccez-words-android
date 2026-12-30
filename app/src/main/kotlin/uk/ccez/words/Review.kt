@@ -176,7 +176,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
 
 @Composable private fun Review(s: Session, round: Round) {
     val model = LocalStudy.current
-    val card = round.card
+    val card = round.card.forReview()
     val back = s.mode == Mode.REVERSE
     val color = s.mode.color
     val source = remember(card) { card.reviewExample() }
@@ -229,7 +229,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                 // Every prompt starts directly below the same fixed-height action row.
                 if (!editing) {
                     Box(Modifier.align(Alignment.End).offset(x = 13.dp).padding(top = 9.dp).height(48.dp)) {
-                        CardActions(card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed, revealed = revealed)
+                        CardActions(round.card, chatCard = card, edit = { model.reveal(s); editing = true }, pronounce = !back || revealed, revealed = revealed)
                     }
                 } else Spacer(Modifier.height(16.dp))
                 when {
@@ -238,7 +238,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                     translation?.canPrompt == true -> EnglishSentence(translation.text, translation.focus, color, prompt = true)
                     else -> Heading(if (back) answer else card.word, shortSize = 42)
                 }
-                if (editing) EditMeaning(card) { editing = false }
+                if (editing) EditMeaning(round.card) { editing = false }
                 // Lay out the whole answer at its final size so the example never slides down.
                 else Column(Modifier.graphicsLayer { alpha = if (revealed && model.motion) fraction.value else 1f }) {
                     if (revealed) {

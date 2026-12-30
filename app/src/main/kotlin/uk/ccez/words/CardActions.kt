@@ -21,7 +21,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.*
 
 @Composable internal fun CardActions(
-    card: Card, edit: () -> Unit, editLocal: (() -> Unit)? = null, pronounce: Boolean = false,
+    card: Card, edit: () -> Unit, chatCard: Card = card, editLocal: (() -> Unit)? = null, pronounce: Boolean = false,
     revealed: Boolean = true,
 ) {
     val model = LocalStudy.current
@@ -68,7 +68,7 @@ import kotlinx.coroutines.*
         }
     }
     if (revealed) key(card.id, card.meaning, card.target) {
-        WordChat(card, chat, model.canAsk) { chat = false }
+        WordChat(chatCard, chat, model.canAsk) { chat = false }
     }
     if (split) SplitEditor(card) { split = false }
 }

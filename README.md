@@ -59,3 +59,9 @@ Use JDK 21, the Android SDK with Android 37.1 and the supplied Gradle wrapper. T
     ./gradlew assembleDebug testDebugUnitTest
 
 A debug build can use a companion signed with the same debug certificate. Release builds use an external signing key, which is excluded from this repository.
+
+## Fresh examples
+
+A compatible companion can prepare a fresh example for a linked meaning before review. Today and Reverse use the same pair of sentences, including for pronunciation and chat. Library keeps the saved example.
+
+Preparation can send the word, its meaning, recent sentences and one grammar topic or another learning word to the companion’s AI service. It can use paid AI credits. Local cards work independently.
