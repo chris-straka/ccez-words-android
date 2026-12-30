@@ -81,6 +81,7 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
         var changed = false
         val practiceToken = cache.getString("practiceToken", "")
         val body = JSONObject().put("practiceToken", practiceToken).put("comparisonToken", token).put("full", old == null).put("cards", changes)
+            .put("introductions", JSONArray(store.introductions.recent()))
             .put("removed", JSONArray(old?.keys.orEmpty() - cards.keys))
         val input = File.createTempFile("send", ".tmp", app.cacheDir)
         val output = File.createTempFile("receive", ".tmp", app.cacheDir)
@@ -96,6 +97,9 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
             if (raw.trimStart().startsWith("[")) JSONArray(raw) else {
                 val response = JSONObject(raw)
                 val grades = response.getJSONArray("patches")
+                response.optJSONArray("introductions")?.let { list ->
+                    if (store.introductions.merge(List(list.length()) { list.getLong(it) })) changed = true
+                }
                 val version = response.optString("comparisonToken")
                 response.optJSONArray("comparisons")?.let { items ->
                     if (version.isNotEmpty() && version != token && runCatching { parseComparisons(items) }.isSuccess) {

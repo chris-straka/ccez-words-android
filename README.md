@@ -10,7 +10,15 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 ## Review
 
-**Today** goes through every due card. When the two languages differ and a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Tap to reveal the English sentence directly below the prompt, followed by any saved picture. **Reverse** starts with the English sentence and reveals the original. Each side highlights the part to translate. You can select words in the original after reveal.
+Words mixes up to **20 new cards per day** into scheduled reviews. The
+allowance is shared across languages, Today and Reverse. Each direction
+has its own schedule. Only the first grade in that direction uses a slot.
+Learning steps and scheduled reviews have no daily limit. Other meanings
+of the same word wait until the next day. **Learn 5 more** adds another
+group on this device. You can repeat it. The allowance resets at local
+midnight. Linked devices share first grades after sync.
+
+In **Today**, when the two languages differ and a saved sentence contains the word or its inflected form, the sentence is the prompt with the word highlighted. Tap to reveal the English sentence directly below the prompt, followed by any saved picture. **Reverse** starts with the English sentence and reveals the original. Each side highlights the part to translate. You can select words in the original after reveal.
 
 Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, Today shows the translation with the short meaning underneath. Reverse starts with the short meaning in that case and shows both sentences after reveal. Cards without a usable example use the word and meaning. A linked example with several equivalent labels shows one short answer when the translation cannot be highlighted. Editing keeps the full set.
 

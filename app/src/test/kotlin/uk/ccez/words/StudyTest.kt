@@ -71,7 +71,7 @@ class StudyTest {
 
     @Test fun correctionReusesTheOriginalIntervalsAndReturnsToTheSameNextCard() {
         val before = card.copy(local = true, forward = Schedule(1, 8, 10))
-        val second = card.copy(id = "b")
+        val second = card.copy(id = "b", word = "autre")
         val start = listOf(before, second).reviewSession(Mode.DAILY, 2)!!.copy(revealed = true)
         val easy = LastGrade(Grade.EASY, before.updated(false, before.forward.next(Grade.EASY, 2), 2, Grade.EASY))
         val next = start.graded(easy)
@@ -106,8 +106,8 @@ class StudyTest {
     }
 
     @Test fun queueRespectsTimeAndDirection() {
-        val past = card.copy(id = "b", forward = Schedule(5))
-        val future = card.copy(id = "c", forward = Schedule(11))
+        val past = card.copy(id = "b", word = "avant", forward = Schedule(5))
+        val future = card.copy(id = "c", word = "après", forward = Schedule(11))
         val deck = listOf(card, past, future)
         assertEquals(listOf(past, card), deck.eligible(Mode.DAILY, 10))
         assertEquals(deck, deck.eligible(Mode.REVERSE, 10))
@@ -115,9 +115,9 @@ class StudyTest {
     }
 
     @Test fun allDueCardsFlowWithoutTenCardRounds() {
-        val cards = (1..430).map { card.copy(id = it.toString()) }
+        val cards = (1..430).map { card.copy(id = it.toString(), word = "word$it", forward = Schedule(1), reverse = Schedule(1)) }
         for (mode in listOf(Mode.DAILY, Mode.REVERSE)) {
-            var session = cards.reviewSession(mode, 0)!!
+            var session = cards.reviewSession(mode, 10)!!
             assertEquals(430, session.rounds.size)
             repeat(10) { session = session.copy(revealed = true).step(true) }
             assertEquals("11", session.current!!.card.id)

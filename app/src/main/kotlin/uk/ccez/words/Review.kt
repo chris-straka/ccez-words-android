@@ -452,6 +452,7 @@ fun highlight(text: String, form: String, color: Color) = buildAnnotatedString {
         when {
             s.mode == Mode.ALL -> Action("Back to Today", fill = Raised) { model.navigate(Page.TODAY, false) }
             more > 0 -> Action(if (s.mode.exercise) "Next round" else "Continue", fill = tint) { model.restart(s.mode) }
+            model.extra(s.mode) > 0 -> Action("Learn ${model.extra(s.mode)} more", fill = tint) { model.learnMore(s.mode) }
             s.mode == Mode.DAILY && model.deck.isNotEmpty() ->
                 Action("Review all", fill = Raised) { model.navigate(Page.TODAY, true) }
         }

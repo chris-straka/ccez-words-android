@@ -83,10 +83,7 @@ fun List<Question>.due(lang: String, times: Map<String, Schedule>, now: Long) =
     filter { it.lang == lang && (times[it.id]?.due ?: 0L) <= now }
 
 fun List<Card>.eligible(mode: Mode, now: Long): List<Card> = when (mode) {
-    Mode.DAILY, Mode.REVERSE -> {
-        val back = mode == Mode.REVERSE
-        filter { !it.known && it.schedule(back).due <= now }.sortedBy { it.schedule(back).due.takeIf { t -> t > 0 } ?: Long.MAX_VALUE }
-    }
+    Mode.DAILY, Mode.REVERSE -> dailyPlan(mode == Mode.REVERSE, now).cards
     Mode.ALL -> filterNot { it.known }
     Mode.GRAMMAR -> emptyList()
 }

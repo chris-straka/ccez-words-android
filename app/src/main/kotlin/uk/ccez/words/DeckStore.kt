@@ -91,6 +91,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
     }
 
+    internal val introductions = Introductions(app)
     private val mirror = CompanionSync(app, source)
     @Volatile private var canSync = false
     fun withComparisons(cards: List<Card>) = mirror.withComparisons(cards)
@@ -273,6 +274,14 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
     }
 
     fun grade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?): LastGrade? {
+        val result = writeGrade(card, back, grade, replacing) ?: return null
+        if (replacing == null && card.schedule(back).isNew) {
+            introductions.merge(listOf(System.currentTimeMillis()))
+        }
+        return result
+    }
+
+    private fun writeGrade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?): LastGrade? {
         val expected = replacing?.after ?: card
         val now = System.currentTimeMillis()
         if (card.local) {

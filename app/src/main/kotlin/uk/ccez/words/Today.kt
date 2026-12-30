@@ -26,19 +26,32 @@ import androidx.compose.ui.unit.sp
             Glyph(Mark.DOWN, Rose, 18)
         }
         DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = Panel) {
+            val plan = model.plan(Mode.DAILY)
+            val new = plan.cards.count { it.forward.isNew }
+            val reviews = plan.cards.size - new
             for (all in listOf(false, true)) {
                 val selected = all == model.reviewAll
-                val count = if (all) model.deck.size else model.available(Mode.DAILY)
                 DropdownMenuItem(
-                    text = { Text(if (all) "Review all" else "Due now", color = if (selected) Rose else Ink) },
+                    text = {
+                        Column {
+                            Text(if (all) "Review all" else "Due now", color = if (selected) Rose else Ink)
+                            if (!all) Text("$reviews ${if (reviews == 1) "review" else "reviews"} · $new new",
+                                color = Muted, fontSize = 13.sp)
+                        }
+                    },
                     leadingIcon = { if (selected) Glyph(Mark.CHECK, Rose, 19) else Spacer(Modifier.size(19.dp)) },
-                    trailingIcon = { Text(count.toString(), color = Muted) },
+                    trailingIcon = { if (all) Text(model.deck.size.toString(), color = Muted) },
                     onClick = {
                         open = false
                         buzz(Touch.SELECT)
                         model.navigate(Page.TODAY, all)
                     })
             }
+            val extra = plan.extra
+            if (extra > 0) DropdownMenuItem(
+                text = { Text("Learn $extra more", color = Rose) },
+                leadingIcon = { Glyph(Mark.PLUS, Rose, 19) },
+                onClick = { open = false; buzz(Touch.SELECT); model.learnMore(Mode.DAILY) })
         }
     }
 }
@@ -60,6 +73,11 @@ import androidx.compose.ui.unit.sp
                 Text("All caught up", Modifier.padding(top = 14.dp), fontSize = 27.sp, fontWeight = Heavy)
                 model.nextReview(mode)?.let {
                     Text("Next review ${it.lowercase()}", Modifier.padding(top = 6.dp), color = Muted)
+                }
+                val extra = model.extra(mode)
+                if (extra > 0) {
+                    Spacer(Modifier.height(18.dp))
+                    Action("Learn $extra more") { model.learnMore(mode) }
                 }
                 if (mode == Mode.DAILY && model.deck.isNotEmpty()) {
                     TextButton(onClick = { model.navigate(Page.TODAY, true) }) { Text("Review all") }

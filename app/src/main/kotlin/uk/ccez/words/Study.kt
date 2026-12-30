@@ -86,6 +86,8 @@ class Study(app: Application) : AndroidViewModel(app) {
     var count by mutableIntStateOf(0)
     var clock by mutableLongStateOf(System.currentTimeMillis())
         private set
+    private var starts by mutableStateOf(store.introductions.recent())
+    private var allowance by mutableIntStateOf(DAILY_NEW)
     private var revision = 0
     var canLearn by mutableStateOf(false)
         private set
@@ -115,7 +117,11 @@ class Study(app: Application) : AndroidViewModel(app) {
         val due = when (mode) {
             Mode.ALL -> return null
             Mode.GRAMMAR -> questions.filter { it.lang == lang }.minOfOrNull { times[it.id]?.due ?: 0L }
-            else -> deck.minOfOrNull { it.schedule(mode == Mode.REVERSE).due }
+            else -> {
+                val tomorrow = nextDay(clock)
+                // Shown when the queue is empty. Deferred cards return at midnight.
+                deck.minOfOrNull { it.schedule(mode == Mode.REVERSE).due.takeIf { due -> due > clock } ?: tomorrow }
+            }
         } ?: return null
         if (due <= clock) return null
         val min = (due - clock + 59_999) / 60_000
@@ -146,10 +152,18 @@ class Study(app: Application) : AndroidViewModel(app) {
     }
 
     fun tick() {
-        clock = System.currentTimeMillis()
+        updateDay()
         count = prefs.getInt(today(), 0)
         val mode = modeFor(page) ?: return
+        if (!busy && mode.scheduled) rebuild(mode)
         if (sessions[mode] == null) make(mode)?.let { sessions[mode] = it }
+    }
+
+    private fun updateDay() {
+        clock = System.currentTimeMillis()
+        starts = store.introductions.recent()
+        allowance = if (prefs.getLong("bonusDay", -1) == startOfDay(clock))
+            prefs.getInt("bonusLimit", DAILY_NEW) else DAILY_NEW
     }
 
     private var sending = false
@@ -195,26 +209,15 @@ class Study(app: Application) : AndroidViewModel(app) {
                 if (!prefs.contains("language") && cards.isNotEmpty()) {
                     language(cards.groupingBy { it.lang }.eachCount().maxBy { it.value }.key)
                 }
-                val now = System.currentTimeMillis()
-                fun reconcile(s: Session?): Session? {
-                    if (s == null || s.mode.exercise) return s
-                    val last = s.last?.takeIf { result -> deck.any { result.matches(it, s.mode == Mode.REVERSE) } }
-                    if (s.done) return s.copy(last = last)
-                    val candidates = deck.eligible(s.mode, now).associateBy { it.id }
-                    val visible = s.rounds.getOrNull(s.index)?.card
+                sessions[Mode.ALL]?.takeUnless { it.done }?.let { s ->
+                    val candidates = deck.associateBy { it.id }
+                    val visible = s.current?.card
                     val next = s.rounds.drop(s.index).mapNotNull {
                         candidates[it.card.id]?.keepVisible(visible)?.let(::Round)
                     }
-                    val correcting = s.correcting && last != null
-                    if (next.isEmpty() && !correcting) return null
-                    return s.copy(rounds = s.rounds.take(s.index) + next, last = last, correcting = correcting,
-                        revealed = correcting || (s.revealed && s.current?.card?.id == next.firstOrNull()?.card?.id))
-                }
-                for (mode in sessions.keys.toList()) {
-                    val updated = reconcile(sessions[mode])
-                    if (updated == null || (updated.done && mode.scheduled && deck.eligible(mode, now).isNotEmpty())) {
-                        sessions.remove(mode)
-                    } else sessions[mode] = updated
+                    if (next.isEmpty()) sessions.remove(Mode.ALL)
+                    else sessions[Mode.ALL] = s.copy(rounds = s.rounds.take(s.index) + next,
+                        revealed = s.revealed && visible?.id == next.first().card.id)
                 }
                 tick()
                 if (other.isSuccess) sync()
@@ -226,10 +229,44 @@ class Study(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun available(mode: Mode): Int = if (mode.exercise) questions.due(lang, times, clock).size
-        else deck.eligible(mode, clock).size
+    internal fun plan(mode: Mode) = library.dailyPlan(mode == Mode.REVERSE, clock, starts, allowance)
+
+    fun available(mode: Mode): Int = when {
+        mode.exercise -> questions.due(lang, times, clock).size
+        mode.scheduled -> plan(mode).cards.size
+        else -> deck.size
+    }
+
+    fun extra(mode: Mode) = if (mode.scheduled) plan(mode).extra else 0
+
+    fun learnMore(mode: Mode) {
+        if (busy || !mode.scheduled || extra(mode) == 0) return
+        val midnight = startOfDay(clock)
+        allowance = maxOf(allowance, starts.count { it >= midnight }) + extra(mode)
+        prefs.edit().putLong("bonusDay", midnight).putInt("bonusLimit", allowance).apply()
+        if (mode == Mode.DAILY && reviewAll) navigate(Page.TODAY, false) else tick()
+    }
+
+    // Use current clocks on every grade, sync and day change. Pin the
+    // visible example while it remains eligible and retain the undo stack.
+    private fun rebuild(mode: Mode, pin: Boolean = true) {
+        val s = sessions[mode] ?: return
+        val last = s.last?.takeIf { result -> deck.any { result.matches(it, mode == Mode.REVERSE) } }
+        val correcting = s.correcting && last != null
+        val visible = if (pin) s.rounds.getOrNull(s.index)?.card else null
+        val next = plan(mode).cards.toMutableList()
+        val i = if (visible == null) -1 else next.indexOfFirst { it.id == visible.id }
+        if (i >= 0) next.add(0, next.removeAt(i).keepVisible(visible))
+        if (next.isEmpty() && s.index == 0 && !correcting) {
+            sessions.remove(mode)
+            return
+        }
+        sessions[mode] = s.copy(rounds = s.rounds.take(s.index) + next.map(::Round),
+            last = last, correcting = correcting, revealed = correcting || (!s.correcting && s.revealed && i >= 0))
+    }
 
     private fun make(mode: Mode): Session? {
+        if (mode.scheduled) return plan(mode).cards.takeIf { it.isNotEmpty() }?.let { Session(mode, it.map(::Round)) }
         if (!mode.exercise) return deck.reviewSession(mode, clock)
         val rounds = questions.due(lang, times, clock).shuffled()
             .sortedBy { times[it.id]?.due ?: Long.MAX_VALUE }.take(limit).map {
@@ -292,7 +329,9 @@ class Study(app: Application) : AndroidViewModel(app) {
                         if (it.id == card.id) it.updated(back, result.after.schedule(back), result.after.reviewed, grade) else it
                     }
                     sessions[s.mode] = s.graded(result)
-                    if (card.local) sync()
+                    updateDay()
+                    rebuild(s.mode, pin = s.correcting)
+                    if (card.local || card.schedule(back).isNew) sync()
                 } else sessions[s.mode] = s.step(right)
                 if (!s.correcting) {
                     val key = today()
