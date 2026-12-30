@@ -114,7 +114,7 @@ private fun promptStyle(length: Int): TextStyle {
             if (saved != null) toggleKnown(saved)
             else if (linked) learn(draft.lang, draft.word, draft.meaning, draft.line, draft.translation,
                 known = known, start = selected.span.first)
-            else save(draft.lang, draft.word, draft.meaning, draft.line, draft.translation, null, known)
+            else save(draft.lang, draft.word, draft.meaning, draft.line, draft.translation, null, known, draft.focusStart)
         }) {
             buzz(Touch.DONE)
             model.error = if (known) "Marked known" else "Added to learning"

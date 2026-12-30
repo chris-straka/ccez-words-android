@@ -166,11 +166,12 @@ fun dueLabel(due: Long, now: Long): String {
     val buzz = feedback()
     fun save() {
         if (ready) {
-            val lang = model.lang
+            val lang = (card ?: from)?.lang ?: model.lang
+            val start = (card ?: from)?.takeIf { word == it.word && line == it.line }?.focusStart ?: -1
             model.change({
-                if (linked) learn(lang, word, meaning, line, translated)
+                if (linked) learn(lang, word, meaning, line, translated, start = start)
                 else {
-                    save(lang, word, meaning, line, translated, card)
+                    save(lang, word, meaning, line, translated, card, start = start)
                     if (savedSpan != null && word == seed?.term) snippets.mark(savedSpan.first, savedSpan.second, true)
                 }
             }, close)

@@ -19,7 +19,17 @@ internal data class SentenceSelection(val source: Card, val span: IntRange) {
                 (card.word.equals(term, true) || card.form.equals(term, true) ||
                     (card.word.endsWith(term, true) && card.word.withoutArticle(card.lang).equals(term, true)))
         }
-        return matches.singleOrNull() ?: matches.singleOrNull { EnglishFocus.ranges(it.meaning, english).isNotEmpty() }
+        // A saved occurrence wins over a similar spelling elsewhere. Two
+        // occurrences in one sentence can have entirely different senses.
+        val here = matches.filter { it.line == source.line && it.focusRange() == span }
+        if (here.size == 1) return here.single()
+        val candidates = here.ifEmpty { matches.filter { it.line != source.line } }
+        if (english.isNotBlank()) {
+            return candidates.singleOrNull { EnglishFocus.ranges(it.meaning, english).isNotEmpty() }
+        }
+        // Without a translation, "livre" alone cannot identify "le livre"
+        // versus "la livre". Never change one based on a stripped article.
+        return candidates.singleOrNull()?.takeIf { it.word.equals(term, true) }
     }
 
     fun meaning(saved: Card?): String? {
@@ -33,7 +43,8 @@ internal data class SentenceSelection(val source: Card, val span: IntRange) {
 
     // Start fresh. A selection must not inherit a phrase's comparisons,
     // picture, cue, grade history or linked card identity.
-    fun draft(meaning: String?) = Card("", source.lang, term, meaning.orEmpty(), source.line, english)
+    fun draft(meaning: String?) = Card("", source.lang, term, meaning.orEmpty(), source.line, english,
+        focusStart = span.first)
 
     fun lesson(meaning: String?) = buildString {
         appendLine("Explain just the selected ${language(source.lang)} word or phrase in its sentence.")

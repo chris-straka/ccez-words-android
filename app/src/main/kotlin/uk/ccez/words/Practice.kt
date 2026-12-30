@@ -13,7 +13,7 @@ internal fun Card.forReview(): Card {
     val sample = practice ?: return this
     if (known || local || target != "en" || lang == target || sample.focus.isBlank() ||
         !sample.translation.contains(sample.focus)) return this
-    val shown = copy(line = sample.line, translation = sample.translation, cue = "", hook = "")
+    val shown = copy(line = sample.line, translation = sample.translation, cue = "", hook = "", focusStart = -1)
     return shown.takeIf { it.reviewExample() != null } ?: this
 }
 

@@ -26,14 +26,15 @@ private const val SIGNER = "ab1fc83b71bc0740ca41d31f65e35675ee38ff9550b45e8c2ecd
 private val source = Uri.parse("content://$SOURCE/v1")
 
 /** Local cards stay in this database. Linked cards have exactly one owner and one schedule. */
-class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 3) {
+class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE cards (
           id TEXT PRIMARY KEY, lang TEXT NOT NULL, word TEXT NOT NULL, answer TEXT NOT NULL,
           line TEXT NOT NULL, translation TEXT NOT NULL, saved INTEGER NOT NULL, reviewed INTEGER DEFAULT 0,
           weak INTEGER DEFAULT 0, due INTEGER DEFAULT 0, good INTEGER DEFAULT 1, easy INTEGER DEFAULT 4,
           backDue INTEGER DEFAULT 0, backGood INTEGER DEFAULT 1, backEasy INTEGER DEFAULT 4, known INTEGER NOT NULL DEFAULT 0,
-          fsrs TEXT NOT NULL DEFAULT '', backFsrs TEXT NOT NULL DEFAULT '', backAt INTEGER NOT NULL DEFAULT 0)""")
+          fsrs TEXT NOT NULL DEFAULT '', backFsrs TEXT NOT NULL DEFAULT '', backAt INTEGER NOT NULL DEFAULT 0,
+          focusStart INTEGER NOT NULL DEFAULT -1)""")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
         if (old < 2) db.execSQL("ALTER TABLE cards ADD COLUMN known INTEGER NOT NULL DEFAULT 0")
@@ -42,14 +43,16 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             db.execSQL("ALTER TABLE cards ADD COLUMN backFsrs TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE cards ADD COLUMN backAt INTEGER NOT NULL DEFAULT 0")
         }
+        if (old < 4) db.execSQL("ALTER TABLE cards ADD COLUMN focusStart INTEGER NOT NULL DEFAULT -1")
     }
 
     fun save(lang: String, word: String, answer: String, line: String, translation: String, edit: Card?,
-             known: Boolean = false) {
+             known: Boolean = false, start: Int = -1) {
         val record = ContentValues().apply {
             put("word", word.trim())
             put("answer", answer.trim())
             put("line", line.trim())
+            put("focusStart", trimmedStart(line, start))
             put("translation", translation.trim())
             put("saved", System.currentTimeMillis())
         }
@@ -88,7 +91,8 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                 add(Card(c.getString(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
                     saved = c.getLong(6), reviewed = c.getLong(7), weak = c.getInt(8) != 0,
                     forward = Schedule(c.getLong(9), c.getInt(10), c.getInt(11), c.getLong(7), c.getString(16)),
-                    reverse = Schedule(c.getLong(12), c.getInt(13), c.getInt(14), c.getLong(18), c.getString(17)), local = true, known = c.getInt(15) != 0))
+                    reverse = Schedule(c.getLong(12), c.getInt(13), c.getInt(14), c.getLong(18), c.getString(17)),
+                    local = true, known = c.getInt(15) != 0, focusStart = c.getInt(19)))
             }
         }
     }
@@ -264,6 +268,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             fun number(name: String) = time(name).toInt()
             val modern = c.getColumnIndex("fsrs") >= 0
+            val offset = c.getColumnIndex("focusStart")
             fun side(back: Boolean): Schedule {
                 val due = time(if (back) "backDue" else "due")
                 val good = number(if (back) "backGood" else "good")
@@ -278,7 +283,8 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                     text("hint"), text("title"), text("target"), time("picture").takeIf { it != 0L },
                     time("saved"), time("reviewed"), number("again") != 0,
                     side(false), side(true),
-                    known = canAct && number("known") != 0, artState = if (canAct) text("artState") else ""))
+                    known = canAct && number("known") != 0, artState = if (canAct) text("artState") else "",
+                    focusStart = if (offset >= 0) c.getInt(offset) else -1))
             }
         }
     }

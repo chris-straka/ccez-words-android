@@ -19,7 +19,8 @@ class SentenceSelectionTest {
         assertEquals(concrete, saved)
         assertEquals("concrete", word.meaning(saved))
         assertTrue(saved!!.known)
-        assertEquals(Card("", "fr", "béton", "concrete", phrase.line, phrase.translation), word.draft("concrete"))
+        assertEquals(Card("", "fr", "béton", "concrete", phrase.line, phrase.translation,
+            focusStart = phrase.line.indexOf("béton")), word.draft("concrete"))
         assertTrue(word.lesson("concrete").contains("maux du 【béton】"))
         assertFalse(word.lesson("concrete").contains("phrase only"))
     }
@@ -61,5 +62,31 @@ class SentenceSelectionTest {
         val second = SentenceSelection(repeated, at until at + 5)
         assertNull(second.savedCard(listOf(repeated)))
         assertTrue(second.lesson(null).contains("Béton ou 【béton】"))
+    }
+
+    @Test fun aSingleSavedHomographCanStillBeTheWrongCard() {
+        val pound = Card("currency", "fr", "la livre", "pound", "La livre a chuté.", "The pound fell.")
+        val book = Card("book", "fr", "le livre", "book", form = "livre", known = true)
+        assertNull(pound.select("livre").savedCard(listOf(pound, book)))
+        assertNull(pound.select("livre").savedCard(listOf(book.copy(word = "livre"))))
+        assertNull(pound.copy(translation = "").select("livre").savedCard(listOf(book)))
+        assertEquals(book, phrase.copy(line = "Un livre est là.", translation = "A book is there.")
+            .select("livre").savedCard(listOf(book)))
+    }
+
+    @Test fun newCardKeepsTheExactOccurrenceAndIgnoresAStalePosition() {
+        val line = "Il livre le livre."
+        val source = phrase.copy(line = line, translation = "He delivers the book.")
+        val start = line.lastIndexOf("livre")
+        val selection = SentenceSelection(source, start until start + 5)
+        val book = selection.draft("book").copy(id = "book")
+        assertEquals(selection.span, book.focusRange())
+        assertEquals(book, selection.savedCard(listOf(book)))
+        assertNull(source.select("livre").savedCard(listOf(book)))
+        assertEquals(3..7, book.copy(focusStart = 100).focusRange())
+        assertEquals(selection.span, book.copy(line = "  $line", focusStart = start + 2).exampleCard()!!.focusRange())
+        assertEquals(-1, book.copy(cue = "C’est un livre.").exampleCard()!!.focusStart)
+        assertEquals(-1, book.copy(practice = Practice("Le livre est là.", "The book is there.", "book"))
+            .forReview().focusStart)
     }
 }

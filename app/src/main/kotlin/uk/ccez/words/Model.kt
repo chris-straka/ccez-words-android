@@ -34,6 +34,7 @@ data class Card(
     val local: Boolean = false, val known: Boolean = false, val artState: String = "",
     val comparisons: ComparisonsForCard? = null,
     val practice: Practice? = null,
+    val focusStart: Int = -1,
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     // A missing bitmap is a download retry. Both kinds of shared ID are already illustrated.
@@ -124,7 +125,8 @@ internal fun Card.exampleCard(): Card? {
     return when {
         text.isBlank() -> null
         text == line -> this
-        else -> copy(line = text, translation = if (text == line.trim()) translation else "")
+        else -> copy(line = text, translation = if (text == line.trim()) translation else "",
+            focusStart = if (text == line.trim()) trimmedStart(line, focusStart) else -1)
     }
 }
 
@@ -151,18 +153,22 @@ internal fun Card.reviewTranslation(): ReviewTranslation? {
     return ReviewTranslation(translation, ranges)
 }
 
-// Prefer the saved inflection. Don't highlight a fragment of an unrelated word.
+internal fun trimmedStart(line: String, start: Int) =
+    if (start < 0) -1 else (start - line.takeWhile { it.isWhitespace() }.length).coerceAtLeast(-1)
+
+// Prefer the selected occurrence. Older cards only have the saved form.
 internal fun Card.focusRange(): IntRange? {
     val continuous = lang == "zh" || lang == "ja" || lang == "th"
     for (term in listOf(form.trim(), word.trim()).distinct()) {
         if (term.isEmpty()) continue
+        fun matches(start: Int): Boolean = continuous || (line.getOrNull(start - 1)?.isLetter() != true &&
+            (line.getOrNull(start + term.length)?.isLetter() != true || (lang == "ko" && term == form)))
+        if (focusStart >= 0 && line.startsWith(term, focusStart, ignoreCase = true) && matches(focusStart))
+            return focusStart until focusStart + term.length
         var start = line.indexOf(term, ignoreCase = true)
         while (start >= 0) {
             val end = start + term.length
-            // Korean case particles attach to the saved noun.
-            if (continuous || (line.getOrNull(start - 1)?.isLetter() != true &&
-                    (line.getOrNull(end)?.isLetter() != true || (lang == "ko" && term == form))))
-                return start until end
+            if (matches(start)) return start until end
             start = line.indexOf(term, end, ignoreCase = true)
         }
     }
