@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) shared(intent)
         speech = HeadphoneSpeech(applicationContext) { model.error = it }
         val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
@@ -60,6 +61,24 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        shared(intent)
+    }
+
+    private fun shared(intent: android.content.Intent) {
+        if (intent.action != android.content.Intent.ACTION_SEND || intent.type != "text/plain") return
+        val text = intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT)?.toString() ?: return
+        if (text.isBlank()) return
+        if (text.codePointCount(0, text.length) > 8000) {
+            model.error = "Snippet exceeds 8,000 characters"
+            return
+        }
+        model.navigate(Page.LIBRARY)
+        model.snippetsTab = true
+        model.draft = text
+    }
+
     private var syncing: kotlinx.coroutines.Job? = null
     private var observer: android.database.ContentObserver? = null
     override fun onResume() {
@@ -124,7 +143,9 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word") { add = true }
+                if (model.page == Page.LIBRARY && model.snippetsTab)
+                    Tool(Mark.PLUS, "Add a snippet") { model.draft = "" }
+                else if (model.page == Page.LIBRARY) Tool(Mark.PLUS, "Add a word") { add = true }
                 else Tool(Mark.GEAR, "Settings") { prefs = true }
             }
         },
@@ -147,6 +168,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     if (prefs) Options(model) { prefs = false }
+    model.draft?.let { SnippetEditor(model, it) }
     if (add) Editor(null) { add = false }
 }
 

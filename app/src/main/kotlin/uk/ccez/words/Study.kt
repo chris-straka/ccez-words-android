@@ -64,6 +64,11 @@ class Study(app: Application) : AndroidViewModel(app) {
         private set
     var cards by mutableStateOf(emptyList<Card>())
         private set
+    var snippetsTab by mutableStateOf(false)
+    internal var passages by mutableStateOf(emptyList<Snippet>())
+        private set
+    var reading by mutableStateOf<String?>(null)
+    var draft by mutableStateOf<String?>(null)
     private val sessions = mutableStateMapOf<Mode, Session>()
     fun session(mode: Mode) = sessions[mode]
     fun modeFor(tab: Page): Mode? = when (tab) {
@@ -134,7 +139,7 @@ class Study(app: Application) : AndroidViewModel(app) {
 
     val library get() = cards.filter { it.lang == lang }
     val deck get() = library.filterNot { it.known }
-    val options get() = (cards.map { it.lang }.distinct() + languages + lang).distinct()
+    val options get() = (cards.map { it.lang }.distinct() + passages.map { it.lang } + languages + lang).distinct()
     private fun today() = "$lang-${LocalDate.now()}"
 
     fun settings() {
@@ -144,6 +149,7 @@ class Study(app: Application) : AndroidViewModel(app) {
 
     fun language(code: String) {
         if (busy) return
+        reading = null
         lang = code
         prefs.edit().putString("language", code).apply()
         sessions.clear()
@@ -195,6 +201,7 @@ class Study(app: Application) : AndroidViewModel(app) {
         val ticket = ++revision
         viewModelScope.launch {
             try {
+                val snippets = withContext(Dispatchers.IO) { store.snippets.list() }
                 val local = withContext(Dispatchers.IO) { store.loadLocal() }
                 val other = withContext(Dispatchers.IO) { runCatching { store.loadLinked() } }
                 val annotated = withContext(Dispatchers.IO) {
@@ -205,6 +212,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                 canAsk = other.isSuccess && store.canAsk
                 canLearn = other.isSuccess && store.canLearn
                 if (other.isFailure) error = "Linked cards unavailable"
+                passages = snippets
                 cards = annotated
                 if (!prefs.contains("language") && cards.isNotEmpty()) {
                     language(cards.groupingBy { it.lang }.eachCount().maxBy { it.value }.key)

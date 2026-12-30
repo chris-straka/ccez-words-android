@@ -47,6 +47,12 @@ fun dueLabel(due: Long, now: Long): String {
     val againCount = remember(deck) { deck.count { !it.known && it.weak } }
     var onlyAgain by rememberSaveable(model.lang) { mutableStateOf(false) }
     LaunchedEffect(againCount) { if (againCount == 0) onlyAgain = false }
+    val snippets = model.passages.filter { it.lang == model.lang }
+    val reader = snippets.firstOrNull { it.id == model.reading }
+    if (model.snippetsTab && reader != null) {
+        key(reader.id) { ReadSnippet(model, reader) }
+        return
+    }
     val filtered = remember(query, deck, onlyAgain) { deck.libraryCards(query, onlyAgain && againCount > 0) }
     BackHandler(query.isNotEmpty() || onlyAgain) {
         if (query.isNotEmpty()) query = "" else onlyAgain = false
@@ -54,7 +60,7 @@ fun dueLabel(due: Long, now: Long): String {
     }
     Column(Modifier.fillMaxSize()) {
         TextField(query, { query = it }, Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = true,
-            placeholder = { Text("Search words or meanings", color = Muted, fontSize = 15.sp) },
+            placeholder = { Text(if (model.snippetsTab) "Search snippets" else "Search words or meanings", color = Muted, fontSize = 15.sp) },
             leadingIcon = { Glyph(Mark.SEARCH, Muted, 20) },
             trailingIcon = if (query.isEmpty()) null else {
                 { Tool(Mark.CROSS, "Clear") { query = "" } }
@@ -65,13 +71,18 @@ fun dueLabel(due: Long, now: Long): String {
                 unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { buzz(Touch.TICK); focus.clearFocus() }))
-        Row(Modifier.padding(top = 12.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            @Composable fun Filter(name: String, count: Int, again: Boolean) {
-                val active = onlyAgain == again
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 5.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            @Composable fun Filter(name: String, count: Int, again: Boolean, passages: Boolean = false) {
+                val active = model.snippetsTab == passages && (passages || onlyAgain == again)
                 Row(Modifier.clip(CircleShape).background(if (active) Rose.copy(.19f) else Panel)
                     .semantics { this.selected = active }
-                    .press(touch = Touch.TICK) { onlyAgain = again; focus.clearFocus() }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .press(touch = Touch.TICK) {
+                        if (model.snippetsTab != passages) query = ""
+                        model.snippetsTab = passages
+                        onlyAgain = again
+                        focus.clearFocus()
+                    }
+                    .padding(horizontal = 12.dp, vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(name, color = if (active) Rose else Muted, fontSize = 14.sp, fontWeight = Heavy)
                     Text("$count", color = if (active) Rose else Muted, fontSize = 13.sp)
@@ -79,8 +90,10 @@ fun dueLabel(due: Long, now: Long): String {
             }
             Filter("All", deck.size, false)
             if (againCount > 0) Filter("Again", againCount, true)
+            Filter("Snippets", snippets.size, false, true)
         }
-        if (filtered.isEmpty()) {
+        if (model.snippetsTab) SnippetList(model, snippets, query)
+        else if (filtered.isEmpty()) {
             if (query.isBlank()) Action("Add a word", Modifier.padding(top = 10.dp), click = add)
             else Text("No matches", Modifier.padding(top = 14.dp), color = Muted)
         } else key(onlyAgain, query) {
@@ -138,11 +151,12 @@ fun dueLabel(due: Long, now: Long): String {
     edit?.let { Editor(it) { edit = null } }
 }
 
-@Composable fun Editor(card: Card?, from: Card? = null, close: () -> Unit) {
+@Composable internal fun Editor(card: Card?, from: Card? = null, seed: Extract? = null,
+                                savedSpan: Pair<String, IntRange>? = null, close: () -> Unit) {
     val model = LocalStudy.current
-    var word by rememberSaveable { mutableStateOf((card ?: from)?.word.orEmpty()) }
+    var word by rememberSaveable { mutableStateOf(seed?.term ?: (card ?: from)?.word.orEmpty()) }
     var meaning by rememberSaveable { mutableStateOf(card?.meaning.orEmpty()) }
-    var line by rememberSaveable { mutableStateOf((card ?: from)?.line.orEmpty()) }
+    var line by rememberSaveable { mutableStateOf(seed?.sentence ?: (card ?: from)?.line.orEmpty()) }
     var translated by rememberSaveable { mutableStateOf((card ?: from)?.translation.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
@@ -155,7 +169,10 @@ fun dueLabel(due: Long, now: Long): String {
             val lang = model.lang
             model.change({
                 if (linked) learn(lang, word, meaning, line, translated)
-                else save(lang, word, meaning, line, translated, card)
+                else {
+                    save(lang, word, meaning, line, translated, card)
+                    if (savedSpan != null && word == seed?.term) snippets.mark(savedSpan.first, savedSpan.second, true)
+                }
             }, close)
         }
     }
@@ -174,9 +191,9 @@ fun dueLabel(due: Long, now: Long): String {
                     keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Done else ImeAction.Next),
                     keyboardActions = KeyboardActions(onDone = { buzz(Touch.DONE); save() }))
             }
-            Field(language(model.lang), word, modifier = if (from == null) Modifier.focusRequester(first) else Modifier) { word = it }
+            Field(language(model.lang), word, modifier = if (from == null && seed == null) Modifier.focusRequester(first) else Modifier) { word = it }
             LaunchedEffect(Unit) { first.requestFocus() }
-            Field("English meaning", meaning, modifier = if (from != null) Modifier.focusRequester(first) else Modifier) { meaning = it }
+            Field("English meaning", meaning, modifier = if (from != null || seed != null) Modifier.focusRequester(first) else Modifier) { meaning = it }
             Field("Example", line) { line = it }
             Field("Example translation", translated, true) { translated = it }
             Spacer(Modifier.height(5.dp))

@@ -5,6 +5,7 @@ package uk.ccez.words
 internal object WordsClock {
     init { System.loadLibrary("words_scheduler") }
 
+    external fun selection(text: String, start: Int, end: Int): String
     private external fun step(state: String, at: Long, due: Long, now: Long, grade: String): String
 
     fun intervals(s: Schedule, now: Long): List<Long> =

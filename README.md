@@ -8,6 +8,12 @@ Install the signed APK from [Releases](https://github.com/chris-straka/ccez-word
 
 You can save a word more than once. Give each meaning a short sentence so you can remember where it fits. Search matches the word, meaning and examples, even when you leave out an accent.
 
+## Snippets
+
+In **Library → Snippets**, choose **+** to save up to 8,000 characters in one language. You can also share plain text to Words from another Android app. Check the language and save the draft. Saving a passage on its own creates no review cards.
+
+Tap one word or tap both ends of a phrase, then choose **Add to learning**. Without a linked companion, enter the English meaning in the prefilled card. A compatible signed companion syncs passages and highlights with your paired devices and sends selections to your vocabulary service for learning. Only the selected expression and its sentence are used for card generation. Deleting a passage keeps saved cards.
+
 ## Review
 
 Words mixes up to **20 new cards per day** into scheduled reviews. The
