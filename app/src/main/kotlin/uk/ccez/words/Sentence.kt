@@ -76,7 +76,10 @@ private fun promptStyle(length: Int): TextStyle {
 
 @Composable private fun SelectionRow(selected: SentenceSelection, tint: Color, clear: () -> Unit) {
     val model = LocalStudy.current
-    val saved = remember(selected, model.cards) { selected.savedCard(model.cards) }
+    val saved = remember(selected, model.cards, model.canLearn) {
+        selected.savedCard(model.cards, linked = model.canLearn)
+    }
+    val canAdd = if (model.canLearn) model.canSelect && selected.canSend else selected.canSave
     val local = remember(selected, saved) { selected.meaning(saved) }
     val lookup = model.canLookup && selected.lookupAllowed
     var meaning by remember(local) { mutableStateOf(local) }
@@ -106,14 +109,13 @@ private fun promptStyle(length: Int): TextStyle {
     fun changeStatus(known: Boolean) {
         val linked = model.canLearn
         val draft = selected.draft(meaning)
-        if (saved == null && draft.meaning.isBlank()) {
+        if (!linked && saved == null && draft.meaning.isBlank()) {
             adding = true
             return
         }
         model.change({
             if (saved != null) toggleKnown(saved)
-            else if (linked) learn(draft.lang, draft.word, draft.meaning, draft.line, draft.translation,
-                known = known, start = selected.span.first)
+            else if (linked) learn(selected, known)
             else save(draft.lang, draft.word, draft.meaning, draft.line, draft.translation, null, known, draft.focusStart)
         }) {
             buzz(Touch.DONE)
@@ -149,14 +151,14 @@ private fun promptStyle(length: Int): TextStyle {
                             if (saved.known) Mark.CARDS else Mark.CHECK) { changeStatus(!saved.known) }
                     }
                 } else {
-                    Item("Add to learning", Mark.CARDS, selected.canSave && !loading) { changeStatus(false) }
-                    if (!model.canLearn || model.canLookup) {
-                        Item("Mark known", Mark.CHECK, selected.canSave && meaning != null && !loading) { changeStatus(true) }
+                    Item("Add to learning", Mark.CARDS, canAdd) { changeStatus(false) }
+                    if (!model.canLearn || model.canSelect) {
+                        Item("Mark known", Mark.CHECK, canAdd && (model.canSelect || meaning != null)) { changeStatus(true) }
                     }
                     if (lookup) Item("Translate in context", Mark.REVERSE, !loading) {
                         scope.launch { fetch(translate = true) }
                     }
-                    if (meaning != null) Item("Edit before saving", Mark.WRITE, selected.canSave) { adding = true }
+                    if (meaning != null) Item("Edit before saving", Mark.WRITE, canAdd) { adding = true }
                 }
             }
         }
@@ -164,5 +166,5 @@ private fun promptStyle(length: Int): TextStyle {
         Tool(Mark.CROSS, "Clear selection", act = clear)
     }
     if (model.canAsk) SelectionChat(selected, meaning, chat, tint) { chat = false }
-    if (adding) Editor(null, selected.draft(meaning)) { adding = false }
+    if (adding) Editor(null, selected.draft(meaning), selection = selected) { adding = false }
 }

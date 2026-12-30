@@ -111,6 +111,8 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         private set
     var canLearn = false
         private set
+    var canSelect = false
+        private set
     var canLookup = false
         private set
 
@@ -237,16 +239,27 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     class AlreadySaved : Exception()
 
-    fun learn(language: String, term: String, meaning: String, line: String, translation: String,
-              known: Boolean = false, start: Int = -1) {
-        check(canLearn && (!known || canLookup) && linked())
-        val response = app.contentResolver.call(source, "v1.learn", term.trim(), Bundle().apply {
-            putString("lang", language)
-            putString("line", line)
-            putString("translation", translation)
-            putString("meaning", meaning)
+    internal fun learn(selection: SentenceSelection, known: Boolean = false) {
+        check(canSelect && selection.canSend)
+        sendLearning(selection.source.lang, selection.term, selection.source.line, selection.english) {
             putBoolean("known", known)
-            putInt("start", start)
+            putInt("start", selection.span.first)
+        }
+    }
+
+    // An explicit comparison is the only input with an intended gloss and no sentence.
+    internal fun learnComparison(lang: String, term: String, gloss: String) {
+        check(canSelect)
+        sendLearning(lang, term, term, "") { putString("meaning", gloss) }
+    }
+
+    private fun sendLearning(lang: String, term: String, line: String, english: String, details: Bundle.() -> Unit) {
+        check(linked())
+        val response = app.contentResolver.call(source, "v1.learn", term, Bundle().apply {
+            putString("lang", lang)
+            putString("line", line)
+            putString("translation", english)
+            details()
         })
         if (response?.getBoolean("existing") == true) throw AlreadySaved()
         check(response?.getBoolean("saved") == true)
@@ -256,6 +269,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         canAct = false
         canAsk = false
         canLearn = false
+        canSelect = false
         canLookup = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
@@ -263,6 +277,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             canAct = c.extras.getBoolean("actions")
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")
+            canSelect = canLearn && c.extras.getBoolean("selection")
             canLookup = c.extras.getBoolean("lookup")
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))

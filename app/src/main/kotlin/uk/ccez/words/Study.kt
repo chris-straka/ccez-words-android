@@ -96,6 +96,8 @@ class Study(app: Application) : AndroidViewModel(app) {
     private var revision = 0
     var canLearn by mutableStateOf(false)
         private set
+    var canSelect by mutableStateOf(false)
+        private set
     var canLookup by mutableStateOf(false)
         private set
     var canAct by mutableStateOf(false)
@@ -213,6 +215,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                 canAct = other.isSuccess && store.canAct
                 canAsk = other.isSuccess && store.canAsk
                 canLearn = other.isSuccess && store.canLearn
+                canSelect = other.isSuccess && store.canSelect
                 canLookup = other.isSuccess && store.canLookup
                 if (other.isFailure) error = "Linked cards unavailable"
                 passages = snippets

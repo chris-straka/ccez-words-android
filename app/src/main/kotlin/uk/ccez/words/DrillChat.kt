@@ -97,7 +97,7 @@ import kotlinx.coroutines.withContext
                         if (!row.original) when {
                             exists -> Text("In deck", Modifier.padding(horizontal = 10.dp), color = Muted)
                             saving == row -> CircularProgressIndicator(Modifier.padding(12.dp).size(20.dp), color = Rose)
-                            else -> TextButton(enabled = saving == null && !model.busy, onClick = {
+                            else -> TextButton(enabled = saving == null && !model.busy && (!model.canLearn || model.canSelect), onClick = {
                                 buzz(Touch.SELECT)
                                 saving = row
                                 failed = null
@@ -106,7 +106,7 @@ import kotlinx.coroutines.withContext
                                     try {
                                         withContext(Dispatchers.IO) {
                                             // A comparison has no example of its own. Never copy the source sentence.
-                                            if (linked) model.store.learn(card.lang, row.term, row.gloss, row.term, "")
+                                            if (linked) model.store.learnComparison(card.lang, row.term, row.gloss)
                                             else model.store.save(card.lang, row.term, row.gloss, "", "", null)
                                         }
                                         saved.add(row)

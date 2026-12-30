@@ -152,7 +152,7 @@ fun dueLabel(due: Long, now: Long): String {
 }
 
 @Composable internal fun Editor(card: Card?, from: Card? = null, seed: Extract? = null,
-                                savedSpan: Pair<String, IntRange>? = null, close: () -> Unit) {
+                                savedSpan: Pair<String, IntRange>? = null, selection: SentenceSelection? = null, close: () -> Unit) {
     val model = LocalStudy.current
     var word by rememberSaveable { mutableStateOf(seed?.term ?: (card ?: from)?.word.orEmpty()) }
     var meaning by rememberSaveable { mutableStateOf((card ?: from)?.meaning.orEmpty()) }
@@ -161,15 +161,16 @@ fun dueLabel(due: Long, now: Long): String {
     var confirm by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
     val linked = from != null && model.canLearn
-    val ready = !model.busy && word.isNotBlank() && meaning.isNotBlank() &&
-        (!linked || (word.length <= 160 && word.any(Char::isLetter) && line.isNotBlank()))
+    val occurrence = if (linked) selection?.edited(word, line, translated) else null
+    val ready = !model.busy && word.isNotBlank() &&
+        (if (linked) model.canSelect && occurrence != null else meaning.isNotBlank())
     val buzz = feedback()
     fun save() {
         if (ready) {
             val lang = (card ?: from)?.lang ?: model.lang
             val start = (card ?: from)?.takeIf { word == it.word && line == it.line }?.focusStart ?: -1
             model.change({
-                if (linked) learn(lang, word, meaning, line, translated, start = start)
+                if (linked) learn(checkNotNull(occurrence))
                 else {
                     save(lang, word, meaning, line, translated, card, start = start)
                     if (savedSpan != null && word == seed?.term) snippets.mark(savedSpan.first, savedSpan.second, true)
@@ -192,9 +193,9 @@ fun dueLabel(due: Long, now: Long): String {
                     keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Done else ImeAction.Next),
                     keyboardActions = KeyboardActions(onDone = { buzz(Touch.DONE); save() }))
             }
-            Field(language(model.lang), word, modifier = if (from == null && seed == null) Modifier.focusRequester(first) else Modifier) { word = it }
+            Field(language(model.lang), word, modifier = if (linked || (from == null && seed == null)) Modifier.focusRequester(first) else Modifier) { word = it }
             LaunchedEffect(Unit) { first.requestFocus() }
-            Field("English meaning", meaning, modifier = if (from != null || seed != null) Modifier.focusRequester(first) else Modifier) { meaning = it }
+            if (!linked) Field("English meaning", meaning, modifier = if (from != null || seed != null) Modifier.focusRequester(first) else Modifier) { meaning = it }
             Field("Example", line) { line = it }
             Field("Example translation", translated, true) { translated = it }
             Spacer(Modifier.height(5.dp))

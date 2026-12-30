@@ -89,4 +89,32 @@ class SentenceSelectionTest {
         assertEquals(-1, book.copy(practice = Practice("Le livre est là.", "The book is there.", "book"))
             .forReview().focusStart)
     }
+
+    @Test fun linkedTapsNeverToggleAnotherCardsSpellingOrNeedItsGloss() {
+        val example = Card("other", "fr", "bien", "well", "🌱 Je me sens bien dans ce sens.", "")
+        val noun = Card("noun", "fr", "sens", "meaning", known = true)
+        val first = example.select("sens")
+        assertNull(first.savedCard(listOf(noun), linked = true))
+        assertNull(first.meaning(null))
+        assertTrue(first.canSend)
+        val long = "a".repeat(101)
+        assertFalse(example.copy(line = long).select(long).canSend)
+        assertEquals(example, example.select("bien").savedCard(listOf(example), linked = true))
+        val uncertain = noun.copy(line = example.line)
+        assertNull(uncertain.select("sens").savedCard(listOf(uncertain), linked = true))
+        val at = example.line.lastIndexOf("sens")
+        val saved = uncertain.copy(focusStart = at)
+        assertNull(first.savedCard(listOf(saved), linked = true))
+        assertEquals(saved, SentenceSelection(example, at until at + 4).savedCard(listOf(saved), linked = true))
+    }
+
+    @Test fun editsRetainTheTappedOccurrenceAndRejectAmbiguousRewrites() {
+        val example = Card("other", "fr", "bien", "well", "🌱 Je me sens bien dans ce sens.", "")
+        val at = example.line.lastIndexOf("sens")
+        val second = SentenceSelection(example, at until at + 4)
+        assertEquals(at, second.edited("sens", example.line, "new translation")!!.span.first)
+        assertNull(second.edited("sens", "Hier, " + example.line, ""))
+        assertNull(second.edited("sentir", example.line, ""))
+        assertEquals(11, second.edited("sens", "🌱 Dans ce sens.", "")!!.span.first)
+    }
 }
