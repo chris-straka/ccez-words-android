@@ -4,6 +4,18 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StudyTest {
+    @Test fun bothSharedPictureTypesSurviveOfflineAndPracticeChanges() {
+        val card = Card("a", "fr", "voler", "to fly")
+        assertTrue(card.needsPicture)
+        for (id in listOf(17L, -17L)) {
+            val linked = card.copy(image = id, artState = "Offline")
+            assertFalse(linked.copy(line = "Un oiseau vole.").needsPicture)
+        }
+        assertFalse(card.copy(known = true).needsPicture)
+        assertFalse(card.copy(local = true).needsPicture)
+        assertFalse(card.copy(target = "fr").needsPicture)
+    }
+
     @Test fun comparisonsUseTheSourceLanguageForActions() {
         val card = Card("a", "fr", "chair", "flesh")
         val (source, sound, trap) = card.comparisonRows().flatten()

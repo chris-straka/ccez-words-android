@@ -36,6 +36,8 @@ data class Card(
     val practice: Practice? = null,
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
+    // A missing bitmap is a download retry. Both kinds of shared ID are already illustrated.
+    val needsPicture get() = !local && !known && lang != target && image == null
     fun schedule(back: Boolean) = if (back) reverse else forward
     fun updated(back: Boolean, schedule: Schedule, time: Long, grade: Grade) =
         if (back) copy(reverse = schedule)

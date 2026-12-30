@@ -151,7 +151,9 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         if (app.contentResolver.call(source, "v1.action", card.id, data)?.getBoolean("ok") != true) throw Changed()
     }
 
-    fun illustrate(card: Card) = send(card, card.request("picture"))
+    fun illustrate(card: Card) {
+        if (card.needsPicture && !card.drawing) send(card, card.request("picture"))
+    }
 
     fun toggleKnown(card: Card) {
         if (!card.local) return send(card, card.request("known"))

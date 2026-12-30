@@ -55,12 +55,8 @@ import kotlinx.coroutines.*
             }
             if (!card.known) {
                 Item("Split into cards", Mark.CARDS) { split = true }
-                if (!card.local && card.lang != card.target) {
-                    val label = when {
-                        card.drawing -> "Making a picture…"
-                        card.image != null -> "New picture"
-                        else -> "Make a picture"
-                    }
+                if (card.needsPicture) {
+                    val label = if (card.drawing) "Making a picture…" else "Make a picture"
                     Item(label, Mark.IMAGE, !card.drawing) { model.change({ illustrate(card) }) {} }
                 }
             }
@@ -74,7 +70,7 @@ import kotlinx.coroutines.*
 }
 
 @Composable internal fun PictureStatus(card: Card) {
-    if (card.known || card.artState.isBlank()) return
+    if (!card.needsPicture || card.artState.isBlank()) return
     Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         if (card.drawing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)

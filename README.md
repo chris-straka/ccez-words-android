@@ -56,7 +56,7 @@ Open **⋮** on a review card or in Library. **Edit translation** edits the answ
 
 Use **Split into cards** for distinct meanings. The first keeps the original example and both review schedules. Add a meaning and its own example for each new card. Only saving creates the additional cards.
 
-With a compatible companion, **Suggest meanings** can draft extra English meanings for a linked card. **Make a picture** requests an illustration for a linked learning word. A split meaning needs a sentence and a matching learning word in the companion service. These services may use paid AI credits. Standalone local cards can be edited, marked known and split manually.
+With a compatible companion, **Suggest meanings** can draft extra English meanings for a linked card. **Make a picture** is available for a linked learning meaning without an illustration. All its examples share the saved picture, even after a cache clear. A split meaning needs a sentence and a matching learning word in the companion service. These services may use paid AI credits. Standalone local cards can be edited, marked known and split manually.
 
 ## Privacy and storage
 
