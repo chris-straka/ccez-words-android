@@ -34,6 +34,22 @@ import kotlinx.coroutines.withContext
     }
 }
 
+@Composable internal fun SelectionChat(
+    selection: SentenceSelection, meaning: String?, open: Boolean, tint: Color, close: () -> Unit,
+) {
+    val lesson = remember(selection, meaning) { selection.lesson(meaning) }
+    Chat(selection.term, lesson, open, close, tint, subtitle = meaning.orEmpty()) {
+        val example = buildAnnotatedString {
+            append(selection.source.line)
+            addStyle(SpanStyle(color = tint, fontWeight = Heavy), selection.span.first, selection.span.last + 1)
+        }
+        Text(example, color = Ink, fontSize = 17.sp, lineHeight = 23.sp)
+        if (selection.source.translation.isNotBlank()) {
+            Text(selection.source.translation, color = Muted, fontSize = 16.sp, lineHeight = 22.sp)
+        }
+    }
+}
+
 @Composable internal fun WordChat(card: Card, open: Boolean, connected: Boolean, close: () -> Unit) {
     val lesson = remember(card) { card.chatLesson() }
     val opening = remember(card) { card.comparisonRows() }

@@ -44,7 +44,8 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
     }
 
-    fun save(lang: String, word: String, answer: String, line: String, translation: String, edit: Card?) {
+    fun save(lang: String, word: String, answer: String, line: String, translation: String, edit: Card?,
+             known: Boolean = false) {
         val record = ContentValues().apply {
             put("word", word.trim())
             put("answer", answer.trim())
@@ -54,6 +55,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
         require(word.isNotBlank() && answer.isNotBlank())
         if (edit == null) {
+            record.put("known", known)
             record.put("id", "local:" + UUID.randomUUID())
             record.put("lang", lang)
             writableDatabase.insertOrThrow("cards", null, record)
@@ -105,6 +107,8 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         private set
     var canLearn = false
         private set
+    var canLookup = false
+        private set
 
     fun observe(onChange: () -> Unit): ContentObserver? {
         if (!runCatching { linked() }.getOrDefault(false)) return null
@@ -117,21 +121,34 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     suspend fun ask(lesson: String, history: List<String>, question: String): String? {
         if (!canAsk || !linked()) return null
+        return requestText("v1.ask", question, "answer", Bundle().apply {
+            putString("lesson", lesson)
+            putStringArrayList("history", ArrayList(history.takeLast(8)))
+        })
+    }
+
+    internal suspend fun lookup(selection: SentenceSelection, translate: Boolean): String? {
+        if (!canLookup || !selection.lookupAllowed || !linked()) return null
+        return requestText("v1.lookup", selection.source.lang, "meaning", Bundle().apply {
+            putString("line", selection.source.line)
+            putString("translation", selection.english)
+            putInt("start", selection.span.first)
+            putInt("end", selection.span.last + 1)
+            putBoolean("translate", translate)
+        })
+    }
+
+    private suspend fun requestText(method: String, arg: String, field: String, args: Bundle): String? {
         val result = CompletableDeferred<String?>()
         val callback = object : ResultReceiver(null) {
             override fun onReceiveResult(resultCode: Int, resultData: Bundle?) {
-                result.complete(resultData?.getString("answer")?.takeIf { it.isNotBlank() })
+                result.complete(resultData?.getString(field)?.trim()?.takeIf { it.isNotBlank() })
             }
         }
-        val args = Bundle().apply {
-            putString("lesson", lesson)
-            putStringArrayList("history", ArrayList(history.takeLast(8)))
-            // Send the framework receiver rather than the private subclass. The
-            // other process cannot load classes defined by this application.
-            putParcelable("reply", callback.remote())
-        }
+        // The other process cannot load classes defined by this application.
+        args.putParcelable("reply", callback.remote())
         return app.contentResolver.acquireContentProviderClient(source)?.use { client ->
-            if (client.call("v1.ask", question, args)?.getBoolean("accepted") != true) return@use null
+            if (client.call(method, arg, args)?.getBoolean("accepted") != true) return@use null
             withTimeoutOrNull(50_000) { result.await() }
         }
     }
@@ -216,13 +233,16 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     class AlreadySaved : Exception()
 
-    fun learn(language: String, term: String, meaning: String, line: String, translation: String) {
-        check(canLearn && linked())
+    fun learn(language: String, term: String, meaning: String, line: String, translation: String,
+              known: Boolean = false, start: Int = -1) {
+        check(canLearn && (!known || canLookup) && linked())
         val response = app.contentResolver.call(source, "v1.learn", term.trim(), Bundle().apply {
             putString("lang", language)
             putString("line", line)
             putString("translation", translation)
             putString("meaning", meaning)
+            putBoolean("known", known)
+            putInt("start", start)
         })
         if (response?.getBoolean("existing") == true) throw AlreadySaved()
         check(response?.getBoolean("saved") == true)
@@ -232,12 +252,14 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         canAct = false
         canAsk = false
         canLearn = false
+        canLookup = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
             canSync = c.extras.getBoolean("sync")
             canAct = c.extras.getBoolean("actions")
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")
+            canLookup = c.extras.getBoolean("lookup")
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             fun number(name: String) = time(name).toInt()

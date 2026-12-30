@@ -4,7 +4,7 @@ Words is an offline vocabulary trainer. Use **Today** for vocabulary review. **R
 
 ## Start a deck
 
-Install the signed APK from [Releases](https://github.com/chris-straka/ccez-words-android/releases/latest) on Android 9 or later. Pick a language at the top and choose **+** in Library. Enter the meaning in English. Tap a word in an example, then tap another word to extend the selection. Press **+** to keep the selection and sentence on a new card.
+Install the signed APK from [Releases](https://github.com/chris-straka/ccez-words-android/releases/latest) on Android 9 or later. Pick a language at the top and choose **+** in Library. Enter the meaning in English.
 
 You can save a word more than once. Give each meaning a short sentence so you can remember where it fits. Search matches the word, meaning and examples, even when you leave out an accent.
 
@@ -28,6 +28,10 @@ In **Today**, when the two languages differ and a saved sentence contains the wo
 
 Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, Today shows the translation with the short meaning underneath. Reverse starts with the short meaning in that case and shows both sentences after reveal. Cards without a usable example use the word and meaning. A linked example with several equivalent labels shows one short answer when the translation cannot be highlighted. Editing keeps the full set.
 
+Tap a word in a revealed example to see its meaning. Tap another word to extend the selection to a phrase. Tap inside the phrase to narrow it again. The full highlighted expression uses the answer on the card. Individual words use your saved vocabulary and, with a compatible companion, its offline dictionaries and cached translations.
+
+Use the chat bubble beside the meaning to ask about the selection in this sentence. Tap the meaning for **Add to learning**, **Mark known** or **Return to learning**. A new card keeps the example. If a translation is missing, you can enter it yourself or choose **Translate in context** with a compatible companion.
+
 The buttons show when the word will return. A new card starts with two minutes for Again, ten minutes for Good and sixteen days for Easy. Later intervals follow the shared FSRS schedule, including offline. Reverse keeps its own history. A correction replaces the previous grade.
 
 After revealing a card in **Today** or **Reverse**, swipe left for Again, right for Easy, or up or down for Good. The card follows your finger and the pending grade lights up. Lift to grade, or drag back until the highlight clears to cancel. Long answers scroll first. At the edge, start a new swipe in that direction for Good. The buttons also work.
@@ -48,7 +52,7 @@ Quiz questions have their own review dates. A miss returns in ten minutes. A cor
 
 **Read aloud with headphones** is on by default. Today and Review all read the original sentence or word when a card appears. Reverse waits for you to reveal the answer. Words skips automatic speech while music is playing and stops reading if music resumes. Skipped cards stay silent. Turn this off in Settings to keep playback manual.
 
-Open **⋮** on a review card for **Pronounce** to hear the word again. Reverse offers it after you reveal the answer. Library, Grammar and example sentences keep their speaker buttons.
+Open **⋮** on a review card for **Pronounce** to hear the word again. Reverse offers it after you reveal the answer. Library and Grammar keep their speaker buttons.
 
 Speech uses an installed offline voice. Words checks the active audio output without reading device names or requesting Nearby devices access. It accepts wired headphones, USB audio adapters, Bluetooth LE headsets and classic Bluetooth media audio. A USB or classic Bluetooth speaker on one of these routes can also play speech. The phone speaker stays silent. Playback stops if the output changes. Connected earbuds can play even when out of your ears.
 
@@ -59,6 +63,8 @@ Use **Split into cards** for distinct meanings. The first keeps the original exa
 With a compatible companion, **Suggest meanings** can draft extra English meanings for a linked card. **Make a picture** is available for a linked learning meaning without an illustration. All its examples share the saved picture, even after a cache clear. A split meaning needs a sentence and a matching learning word in the companion service. These services may use paid AI credits. Standalone local cards can be edited, marked known and split manually.
 
 ## Privacy and storage
+
+Selecting text runs an on-device lookup. **Translate in context** sends the sentence with the selection marked to the companion’s AI service. Asking a question about a selection also shares the available translation, meaning, question and up to four prior exchanges for that selection. Both actions can use paid credits.
 
 Words requires no account or internet permission. Local cards and review dates live on the device. Uninstalling clears them. Words uses the Android speech engine when reading aloud. The app requests a voice that works offline.
 

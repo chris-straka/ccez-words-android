@@ -155,7 +155,7 @@ fun dueLabel(due: Long, now: Long): String {
                                 savedSpan: Pair<String, IntRange>? = null, close: () -> Unit) {
     val model = LocalStudy.current
     var word by rememberSaveable { mutableStateOf(seed?.term ?: (card ?: from)?.word.orEmpty()) }
-    var meaning by rememberSaveable { mutableStateOf(card?.meaning.orEmpty()) }
+    var meaning by rememberSaveable { mutableStateOf((card ?: from)?.meaning.orEmpty()) }
     var line by rememberSaveable { mutableStateOf(seed?.sentence ?: (card ?: from)?.line.orEmpty()) }
     var translated by rememberSaveable { mutableStateOf((card ?: from)?.translation.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
