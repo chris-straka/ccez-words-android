@@ -49,8 +49,12 @@ remove the rejected pair if still cached, and refresh the preview. A changed
 reading requires a new explicit action.
 
 `OfflineWords.available(context)` checks for the trusted provider.
-`OfflineWords.pack(context, lang)` opens a local dictionary only for the
-linked companion. Close the returned `ParcelFileDescriptor` after use.
+`OfflineWords.pack(context, lang)` opens an installed dictionary read-only
+for a trusted signed reader. Close the returned `ParcelFileDescriptor` after
+use. Opening a pack never downloads it. To prepare a language on demand,
+check `available` first and call `v1.prepare` on the provider with the
+language as the argument and an empty bundle. Preparation is asynchronous.
+If the file is still absent, try again on the next use of that language.
 
 Words checks the caller's signing certificate. The adapter checks the Words
 package and signer before sending text. For local testing, use debug builds

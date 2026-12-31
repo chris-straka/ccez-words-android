@@ -47,7 +47,7 @@ object OfflineWords {
     fun available(context: Context): Boolean =
         try { trusted(context.applicationContext) } catch (_: Exception) { false }
 
-    /** Only the linked companion can open a shared pack. The caller closes the returned file. */
+    /** Signed readers can open an installed pack read-only. The caller closes the returned file. */
     suspend fun pack(context: Context, lang: String): ParcelFileDescriptor? {
         var opened: ParcelFileDescriptor? = null
         try {
