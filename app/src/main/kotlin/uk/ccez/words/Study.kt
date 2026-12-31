@@ -28,7 +28,7 @@ data class Session(val mode: Mode, val rounds: List<Round>, val index: Int = 0, 
     val current get() = rounds.getOrNull(if (correcting) index - 1 else index)
     val done get() = current == null
     val canGoBack get() = !revealed && mode.scheduled && index > 0 && last != null &&
-        (last.after.local || last.priorDays != null)
+        (last.after.local || last.after.groupKey != null || last.priorDays != null)
     fun previous() = if (canGoBack) copy(correcting = true, revealed = true) else this
     fun resume() = copy(correcting = false, revealed = false)
     fun graded(result: LastGrade): Session {
@@ -189,17 +189,18 @@ class Study(app: Application) : AndroidViewModel(app) {
                     // The database is the outbox. A failed call is retried on
                     // foreground, the next change or the next visible tick.
                     val changed = withContext(Dispatchers.IO) { runCatching { store.sync() }.getOrDefault(false) }
+                    withContext(Dispatchers.IO) { runCatching { store.takeConflict() }.getOrNull() }?.let { error = it }
                     if (store.snippets.takeConflict()) error = "Meaning changed. Select the word again."
                     if (changed) {
                         while (busy) kotlinx.coroutines.delay(100)
-                        refresh()
+                        refresh(fetch = false)
                     }
                 } while (queued)
             } finally { sending = false }
         }
     }
 
-    fun refresh() {
+    fun refresh(fetch: Boolean = true) {
         if (busy) return
         val ticket = ++revision
         viewModelScope.launch {
@@ -232,7 +233,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                         revealed = s.revealed && visible?.id == next.first().card.id)
                 }
                 tick()
-                if (other.isSuccess) sync()
+                if (fetch) sync()
             } catch (_: Exception) {
                 error = "Couldn’t load cards"
             } finally {
@@ -343,7 +344,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                     sessions[s.mode] = s.graded(result)
                     updateDay()
                     rebuild(s.mode, pin = s.correcting)
-                    if (card.local || card.schedule(back).isNew) sync()
+                    if (card.local || card.groupKey != null || card.schedule(back).isNew) sync()
                 } else sessions[s.mode] = s.step(right)
                 if (!s.correcting) {
                     val key = today()

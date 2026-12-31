@@ -49,13 +49,13 @@ import kotlinx.coroutines.*
             if (pronounce) Item("Pronounce", Mark.AUDIO) { speak(card.word, card.lang) }
             if (offlineNotes) Item("Comparisons", Mark.COMPARE) { chat = true }
             if (!editable) return@DropdownMenu
-            Item("Edit translation", Mark.WRITE, action = edit)
+            if (card.groupKey == null || !card.known) Item("Edit translation", Mark.WRITE, action = edit)
             Item(if (card.known) "Return to learning" else "Mark known", Mark.CHECK) {
                 model.change({ toggleKnown(card) }) {}
             }
             if (!card.known) {
                 Item("Split into cards", Mark.CARDS) { split = true }
-                if (card.needsPicture) {
+                if (card.needsPicture && (card.groupKey == null || card.companionId != null)) {
                     val label = if (card.drawing) "Making a picture…" else "Make a picture"
                     Item(label, Mark.IMAGE, !card.drawing) { model.change({ illustrate(card) }) {} }
                 }
@@ -193,7 +193,7 @@ private val meaningSaver = androidx.compose.runtime.saveable.listSaver<List<Mean
                         scope.launch { withFrameNanos { }; scroll.animateScrollTo(scroll.maxValue) }
                     }) { Text("Add meaning") }
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    else if (!card.local && card.target == "en" && rows.size < 9)
+                    else if (!card.local && (card.groupKey == null || card.companionId != null) && card.target == "en" && rows.size < 9)
                         TextButton(onClick = ::suggest) { Text("Suggest meanings") }
                 }
             }

@@ -113,6 +113,16 @@ internal object FallbackProvider {
         return confirmed
     }
 
+    // Only a previously signed reading can be imported. The guarded save
+    // remains the final check if the receipt is unavailable or has expired.
+    fun confirm(app: Context, origin: String, query: LookupQuery, expected: uk.ccez.words.client.Reading): Boolean =
+        synchronized(lock(query.cacheKey)) {
+            val box = DirectOutbox(app, origin)
+            val proof = box.read(query.cacheKey) ?: return@synchronized true
+            val answer = upload(origin, box, proof) ?: return@synchronized true
+            answer.head == expected.word && answer.meaning == expected.meaning
+        }
+
     /** Lifecycle triggers retry only encrypted receipts, never paid inference. */
     fun sync(app: Context) {
         if (!syncing.compareAndSet(false, true)) return

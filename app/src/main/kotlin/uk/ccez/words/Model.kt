@@ -35,6 +35,8 @@ data class Card(
     val comparisons: ComparisonsForCard? = null,
     val practice: Practice? = null,
     val focusStart: Int = -1,
+    val groupKey: String? = null, val groupOrigin: String? = null,
+    val companionId: String? = null, val companionSaved: Long = 0,
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     // A missing bitmap is a download retry. Both kinds of shared ID are already illustrated.

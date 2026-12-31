@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
     OutlinedTextField(address, { address = it.trim() }, Modifier.fillMaxWidth(),
         label = { Text("Words server") }, placeholder = { Text(server ?: "https://") },
         isError = !valid, singleLine = true)
-    if (address != lookup.manual) TextButton(enabled = valid, onClick = { lookup.configure(address, online) }) {
+    if (address != lookup.manual) TextButton(enabled = valid, onClick = { lookup.configure(address, online); model.refresh() }) {
         Text(if (address.isBlank()) "Use linked server" else "Save server")
     }
 

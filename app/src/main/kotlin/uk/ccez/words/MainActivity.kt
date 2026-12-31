@@ -79,12 +79,18 @@ class MainActivity : ComponentActivity() {
         model.draft = text
     }
 
+    private val updates = uk.ccez.words.client.WordChanges({ model.store.deckServer }) {
+        lifecycleScope.launch {
+            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) model.sync()
+        }
+    }
     private var syncing: kotlinx.coroutines.Job? = null
     private var observer: android.database.ContentObserver? = null
     override fun onResume() {
         super.onResume()
         syncing = lifecycleScope.launch { while (true) { delay(30_000); model.sync() } }
         model.store.lookups.resume()
+        updates.start()
         observer = model.store.observe {
             model.store.lookups.refresh()
             model.refresh()
@@ -92,6 +98,7 @@ class MainActivity : ComponentActivity() {
         model.refresh()
     }
     override fun onPause() {
+        updates.stop()
         model.store.lookups.pause()
         syncing?.cancel()
         observer?.let { contentResolver.unregisterContentObserver(it) }

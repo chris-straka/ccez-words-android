@@ -72,9 +72,11 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
         }
     }
 
-    @Synchronized fun exchange(store: DeckStore): Boolean {
+    private var lastOrigin: String? = null
+
+    @Synchronized fun exchange(store: DeckStore, origin: String? = null): Boolean {
         val cards = store.loadLocal().associateBy { it.id }
-        val old = previous
+        val old = previous.takeIf { lastOrigin == origin }
         val changes = JSONArray()
         for ((id, card) in cards) if (old?.get(id) != card) changes.put(card.record())
         val token = cache.getString("token", "")
@@ -84,17 +86,10 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
         val body = JSONObject().put("snippets", passages).put("practiceToken", practiceToken).put("comparisonToken", token).put("full", old == null).put("cards", changes)
             .put("introductions", JSONArray(store.introductions.recent()))
             .put("removed", JSONArray(old?.keys.orEmpty() - cards.keys))
-        val input = File.createTempFile("send", ".tmp", app.cacheDir)
-        val output = File.createTempFile("receive", ".tmp", app.cacheDir)
-        val patches = try {
-            input.writeText(body.toString())
-            ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { request ->
-                ParcelFileDescriptor.open(output, ParcelFileDescriptor.MODE_WRITE_ONLY).use { reply ->
-                    val extras = Bundle().apply { putParcelable("in", request); putParcelable("out", reply) }
-                    check(app.contentResolver.call(source, "v1.sync", null, extras)?.getBoolean("ok") == true)
-                }
-            }
-            val raw = output.readText()
+        val patches = run {
+            val raw = if (origin != null) request("$origin/deck/local", body.toString()) {
+                it.deckText()
+            } else relay(body)
             if (raw.trimStart().startsWith("[")) JSONArray(raw) else {
                 val response = JSONObject(raw)
                 val grades = response.getJSONArray("patches")
@@ -120,10 +115,8 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
                 }
                 grades
             }
-        } finally {
-            input.delete()
-            output.delete()
         }
+        lastOrigin = origin
         previous = cards
         if (patches.length() == 0) return changed
         val db = store.writableDatabase
@@ -158,5 +151,23 @@ internal class CompanionSync(private val app: Context, private val source: Uri) 
             db.setTransactionSuccessful()
         } finally { db.endTransaction() }
         return changed
+    }
+
+    private fun relay(body: JSONObject): String {
+        val input = File.createTempFile("send", ".tmp", app.cacheDir)
+        val output = File.createTempFile("receive", ".tmp", app.cacheDir)
+        return try {
+            input.writeText(body.toString())
+            ParcelFileDescriptor.open(input, ParcelFileDescriptor.MODE_READ_ONLY).use { request ->
+                ParcelFileDescriptor.open(output, ParcelFileDescriptor.MODE_WRITE_ONLY).use { reply ->
+                    val extras = Bundle().apply { putParcelable("in", request); putParcelable("out", reply) }
+                    check(app.contentResolver.call(source, "v1.sync", null, extras)?.getBoolean("ok") == true)
+                }
+            }
+            output.readText()
+        } finally {
+            input.delete()
+            output.delete()
+        }
     }
 }

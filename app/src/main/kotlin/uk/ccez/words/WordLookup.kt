@@ -106,7 +106,7 @@ internal fun <T> request(url: String, body: String? = null, read: (InputStream) 
             http.outputStream.use { it.write(bytes) }
         }
         val code = http.responseCode
-        if (code != 200) throw LookupHttpError(code)
+        if (code != 200 && !(code == 204 && body != null && url.endsWith("/words"))) throw LookupHttpError(code)
         return http.inputStream.use(read)
     } finally { http.disconnect() }
 }

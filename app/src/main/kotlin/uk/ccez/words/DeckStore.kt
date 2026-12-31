@@ -26,8 +26,9 @@ internal const val SIGNER = "ab1fc83b71bc0740ca41d31f65e35675ee38ff9550b45e8c2ec
 private val source = Uri.parse("content://$SOURCE/v1")
 
 /** Local cards stay in this database. Linked cards have exactly one owner and one schedule. */
-class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 4) {
+class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", null, 5) {
     override fun onCreate(db: SQLiteDatabase) {
+        SharedDeck.install(db)
         db.execSQL("""CREATE TABLE cards (
           id TEXT PRIMARY KEY, lang TEXT NOT NULL, word TEXT NOT NULL, answer TEXT NOT NULL,
           line TEXT NOT NULL, translation TEXT NOT NULL, saved INTEGER NOT NULL, reviewed INTEGER DEFAULT 0,
@@ -37,6 +38,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
           focusStart INTEGER NOT NULL DEFAULT -1)""")
     }
     override fun onUpgrade(db: SQLiteDatabase, old: Int, new: Int) {
+        if (old < 5) SharedDeck.install(db)
         if (old < 2) db.execSQL("ALTER TABLE cards ADD COLUMN known INTEGER NOT NULL DEFAULT 0")
         if (old < 3) {
             db.execSQL("ALTER TABLE cards ADD COLUMN fsrs TEXT NOT NULL DEFAULT ''")
@@ -103,7 +105,27 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
     @Volatile var canSync = false
         private set
     fun withComparisons(cards: List<Card>) = mirror.withComparisons(cards)
-    fun sync(): Boolean = canSync && linked() && mirror.exchange(this)
+    private val shared = SharedDeck(app, this)
+    private val pairing = app.getSharedPreferences("deck-mirror", Context.MODE_PRIVATE)
+    val deckServer get() = lookups.server.value
+    @Volatile private var activeOrigin: String? = null
+    @Volatile private var companionSync = false
+
+    // Only a signed companion can authorize mirroring the local deck and
+    // snippets. Entering a different lookup URL never transfers them.
+    fun sync(): Boolean {
+        val origin = deckServer
+        val changed = origin != null && runCatching { shared.sync(origin) }.getOrDefault(false)
+        val authorized = origin?.takeIf { it == deckServer && it == pairing.getString("server", null) }
+        val local = when {
+            authorized != null -> runCatching { mirror.exchange(this, authorized) }.getOrDefault(false)
+            companionSync && origin == null && linked() -> mirror.exchange(this)
+            else -> false
+        }
+        return changed || local
+    }
+
+    internal fun takeConflict() = deckServer?.let { shared.takeConflict(it) }
 
     var canAct = false
         private set
@@ -151,7 +173,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     private fun Card.request(action: String) = Bundle().apply {
         putString("action", action)
-        putLong("saved", saved)
+        putLong("saved", if (companionId != null) companionSaved else saved)
         putString("answer", meaning)
         putString("target", target)
         putBoolean("known", known)
@@ -159,7 +181,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     private fun send(card: Card, data: Bundle) {
         check(!card.local && canAct && linked())
-        if (app.contentResolver.call(source, "v1.action", card.id, data)?.getBoolean("ok") != true) throw Changed()
+        if (app.contentResolver.call(source, "v1.action", card.companionId ?: card.id, data)?.getBoolean("ok") != true) throw Changed()
     }
 
     fun illustrate(card: Card) {
@@ -167,6 +189,9 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
     }
 
     fun toggleKnown(card: Card) {
+        if (card.groupKey != null) return shared.change(card) { group, queue ->
+            group.toggle(card, System.currentTimeMillis(), queue)
+        }
         if (!card.local) return send(card, card.request("known"))
         val record = ContentValues().apply { put("known", !card.known) }
         if (writableDatabase.update("cards", record, "id=? AND saved=? AND known=?",
@@ -177,6 +202,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         require(rows.size == 1 || rows.validSplit())
         val primary = rows.first().text.trim()
         require(primary.isNotEmpty())
+        if (card.groupKey != null) return shared.change(card) { group, queue -> group.change(card, rows, queue) }
         val extra = rows.drop(1)
         if (!card.local) return send(card, card.request("edit").apply {
             putString("primary", primary)
@@ -211,7 +237,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         check(!card.local && canAct && linked())
         return app.contentResolver.acquireContentProviderClient(source)?.use { client ->
             val data = card.request("suggest").apply { putParcelable("reply", callback.remote()) }
-            if (client.call("v1.action", card.id, data)?.getBoolean("ok") != true) return@use emptyList()
+            if (client.call("v1.action", card.companionId ?: card.id, data)?.getBoolean("ok") != true) return@use emptyList()
             withTimeoutOrNull(50_000) { result.await() }
         }.orEmpty()
     }
@@ -234,6 +260,12 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         check(canSelect && selection.canSend)
         try {
             val query = selection.query()
+            if (selection.source.groupOrigin?.let { it != deckServer } == true) throw Changed()
+            activeOrigin?.let { origin ->
+                check(origin == deckServer)
+                shared.queue(origin, selectedChange(requireNotNull(query), known, preview, System.currentTimeMillis()))
+                return
+            }
             sendLearning(selection.source.lang, selection.term, query?.sentence ?: selection.source.line,
                 if (query == null) selection.english else query.translation.orEmpty(), selection = true) {
                 putBoolean("known", known)
@@ -252,6 +284,13 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
     // An explicit comparison is the only input with an intended gloss and no sentence.
     internal fun learnComparison(lang: String, term: String, gloss: String) {
         check(canSelect)
+        activeOrigin?.let { origin ->
+            check(origin == deckServer)
+            require(gloss.isNotBlank() && gloss.length <= 1000)
+            val query = LookupQuery(lang, term, "$term → ${gloss.trim()}", 0)
+            shared.queue(origin, selectedChange(query, false, null, System.currentTimeMillis()))
+            return
+        }
         sendLearning(lang, term, term, "") { putString("meaning", gloss) }
     }
 
@@ -272,24 +311,63 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         check(response?.getBoolean("saved") == true)
     }
 
-    fun loadLinked(): List<Card> = buildList {
+    // Until the first complete server snapshot, keep the previous provider
+    // functional. Thereafter it contributes optional context and unsynced
+    // legacy rows. Its disappearance must never hide a shared meaning.
+    @Synchronized fun loadLinked(): List<Card> {
+        val ids = mutableMapOf<String, Long>()
+        val extras = runCatching { companionCards(ids) }
+        val origin = deckServer
+        val groups = origin?.let { shared.snapshot(it) }
+        if (groups == null) {
+            activeOrigin = null
+            if (origin != null && (extras.isFailure || origin != pairing.getString("server", null))) {
+                canSync = false
+                canAct = false
+                canAsk = false
+                canLearn = false
+                canSelect = false
+                return emptyList()
+            }
+            return extras.getOrThrow()
+        }
+        activeOrigin = origin
+        val linkedHere = origin == pairing.getString("server", null)
+        canSync = linkedHere
+        canAct = true
+        canLearn = true
+        canSelect = true
+        if (!linkedHere) canAsk = false
+        val legacy = if (linkedHere) extras.getOrNull().orEmpty() else emptyList()
+        return combinedDeck(origin, groups, legacy, ids)
+    }
+
+    private fun companionCards(ids: MutableMap<String, Long>): List<Card> = buildList {
+        companionSync = false
+        canSync = false
         canAct = false
         canAsk = false
         canLearn = false
         canSelect = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
-            canSync = c.extras.getBoolean("sync")
+            companionSync = c.extras.getBoolean("sync")
+            canSync = companionSync
             canAct = c.extras.getBoolean("actions")
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")
             canSelect = canLearn && c.extras.getBoolean("selection")
-            lookups.discover(c.extras.getString("wordsServer"))
+            val trusted = wordsOrigin(c.extras.getString("wordsServer"))
+            lookups.discover(trusted)
+            if (companionSync && trusted != null && pairing.getString("server", null) != trusted) {
+                check(pairing.edit().putString("server", trusted).commit())
+            }
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             fun number(name: String) = time(name).toInt()
             val modern = c.getColumnIndex("fsrs") >= 0
             val offset = c.getColumnIndex("focusStart")
+            val meaningId = c.getColumnIndex("meaningId")
             fun side(back: Boolean): Schedule {
                 val due = time(if (back) "backDue" else "due")
                 val good = number(if (back) "backGood" else "good")
@@ -299,6 +377,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                     text(if (back) "backFsrs" else "fsrs"))
             }
             while (c.moveToNext()) {
+                if (meaningId >= 0 && !c.isNull(meaningId)) ids[text("key")] = c.getLong(meaningId)
                 add(Card(text("key"), text("lang"), text("prompt"), text("answer"),
                     text("line"), text("translation"), text("form"), text("reading"), text("cue"),
                     text("hint"), text("title"), text("target"), time("picture").takeIf { it != 0L },
@@ -310,33 +389,49 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         }
     }
 
-    private val thumbnails = object : LruCache<Long, Bitmap>(6 * 1024 * 1024) {
-        override fun sizeOf(key: Long, value: Bitmap) = value.byteCount
+    private val thumbnails = object : LruCache<Pair<String?, Long>, Bitmap>(6 * 1024 * 1024) {
+        override fun sizeOf(key: Pair<String?, Long>, value: Bitmap) = value.byteCount
     }
 
     fun picture(id: Long, thumbnail: Boolean = false): Bitmap? {
-        if (thumbnail) thumbnails.get(id)?.let { return it }
+        val origin = activeOrigin
+        if (origin != null && origin != deckServer) return null
+        val key = origin to id
+        if (thumbnail) thumbnails.get(key)?.let { return it }
         val image = runCatching {
-            if (!linked()) return null
+            val trusted = origin == null || origin == pairing.getString("server", null)
+            if (!trusted || !runCatching { linked() }.getOrDefault(false)) {
+                if (origin == null) return null
+                val endpoint = if (id < 0) "example" else "picture"
+                val options = BitmapFactory.Options().apply { inSampleSize = if (thumbnail) 4 else 1 }
+                return@runCatching request("$origin/stuck/$endpoint/${kotlin.math.abs(id)}") {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+            }
             val options = BitmapFactory.Options().apply { inSampleSize = if (thumbnail) 4 else 1 }
             app.contentResolver.openInputStream(Uri.parse("content://$SOURCE/picture/$id"))
                 ?.use { BitmapFactory.decodeStream(it, null, options) }
         }.getOrNull()
-        if (thumbnail && image != null) thumbnails.put(id, image)
+        if (thumbnail && image != null) thumbnails.put(key, image)
         return image
     }
 
     fun grade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?): LastGrade? {
-        val result = writeGrade(card, back, grade, replacing) ?: return null
+        val now = System.currentTimeMillis()
+        val result = writeGrade(card, back, grade, replacing, now) ?: return null
         if (replacing == null && card.schedule(back).isNew) {
-            introductions.merge(listOf(System.currentTimeMillis()))
+            introductions.merge(listOf(now))
         }
         return result
     }
 
-    private fun writeGrade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?): LastGrade? {
+    private fun writeGrade(card: Card, back: Boolean, grade: Grade, replacing: LastGrade?, now: Long): LastGrade? {
         val expected = replacing?.after ?: card
-        val now = System.currentTimeMillis()
+        if (card.groupKey != null) {
+            return try {
+                shared.change(card) { group, queue -> group.answer(card, back, grade, replacing, now, queue) }
+            } catch (_: Changed) { null }
+        }
         if (card.local) {
             val next = card.schedule(back).next(grade, now)
             val field = if (back) "backDue" else "due"
