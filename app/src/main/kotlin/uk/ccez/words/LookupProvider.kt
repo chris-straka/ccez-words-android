@@ -34,19 +34,20 @@ class LookupProvider : ContentProvider() {
         val app = requireNotNull(context)
         val pm = app.packageManager
         val uid = Binder.getCallingUid()
+        if (method == "v2.publicKey" && uid == 2000) return FallbackProvider.publicKey()
         val trusted = if (BuildConfig.DEBUG)
             pm.checkSignatures(Process.myUid(), uid) == PackageManager.SIGNATURE_MATCH
         else readers.any { pm.hasSigningCertificate(uid, it, PackageManager.CERT_INPUT_SHA256) }
         if (!trusted) throw SecurityException("Unrecognized reader")
 
         val lang = languageCode(arg.orEmpty()) ?: return Bundle.EMPTY
+        if (method == "v2.resolve" && extras != null) return FallbackProvider.resolve(app, lang, extras)
         val lookup = WordLookup.get(app)
         val accepted = Bundle().apply { putBoolean("accepted", true) }
         if (method == "v1.prepare" || method == "v1.pack") {
-            val linked = pm.resolveContentProvider(SOURCE, 0)?.applicationInfo?.uid == uid &&
-                (BuildConfig.DEBUG || pm.hasSigningCertificate(uid, readers.first(), PackageManager.CERT_INPUT_SHA256))
+            // All signed readers can open a generated, read-only language
+            // pack. Only the actual linked provider can configure the server.
             if (method == "v1.pack") {
-                if (!linked) throw SecurityException("Unrecognized companion")
                 val file = lookup.packs.open(lang) ?: return Bundle.EMPTY
                 val stat = Os.fstat(file.fileDescriptor)
                 return Bundle().apply {
@@ -54,13 +55,23 @@ class LookupProvider : ContentProvider() {
                     putString("stamp", "${stat.st_ino}-${stat.st_mtime}-${stat.st_size}")
                 }
             }
-            if (linked) {
-                lookup.discover(extras?.getString("wordsServer"))
-                accepted.putBoolean("sharedPack", true)
-            }
+            val linked = pm.resolveContentProvider(SOURCE, 0)?.applicationInfo?.uid == uid &&
+                (BuildConfig.DEBUG || pm.hasSigningCertificate(uid, readers.first(), PackageManager.CERT_INPUT_SHA256))
+            if (linked) lookup.discover(extras?.getString("wordsServer"))
+            accepted.putBoolean("sharedPack", true)
             val server = lookup.server.value
             lookup.packs.prepare(lang, server)
             accepted.putBoolean("accepted", lookup.packs.available(lang, server))
+            return accepted
+        }
+        if (method == "v1.invalidate" && extras != null) {
+            val query = try {
+                LookupQuery(lang, extras.getString("term").orEmpty(), extras.getString("sentence").orEmpty(),
+                    extras.getInt("start", -1), extras.getString("translation"))
+            } catch (_: IllegalArgumentException) { return Bundle.EMPTY }
+            val previous = Definition(extras.getString("expectedWord") ?: return Bundle.EMPTY,
+                extras.getString("expectedMeaning") ?: return Bundle.EMPTY, "cache")
+            accepted.putBoolean("accepted", lookup.invalidate(query, previous))
             return accepted
         }
         if (method != "v1.lookup" || extras == null) return Bundle.EMPTY
@@ -73,10 +84,12 @@ class LookupProvider : ContentProvider() {
         val query = SentenceSelection(Card("", lang, "", "", line, translation), start until end).query()
             ?: return Bundle.EMPTY
         val reply = extras.getParcelable<ResultReceiver>("reply") ?: return Bundle.EMPTY
-        val translate = extras.getBoolean("translate")
+        val revalidate = extras.getBoolean("revalidate")
+        val translate = !revalidate && extras.getBoolean("translate")
         scope.launch {
             val result = Bundle()
             try {
+                if (revalidate) lookup.revalidate(query)
                 lookup.preview(query, null, translate).lastOrNull()?.let {
                     result.putString("head", it.head)
                     result.putString("meaning", it.meaning)

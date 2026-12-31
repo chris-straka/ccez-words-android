@@ -19,7 +19,7 @@ android="$sdk/platforms/android-36/android.jar"
 expected=7c2d07869e5c82727956c23382729cd36ee2bb7d5a756400f7380470b9049163
 [[ $(shasum -a 256 "$client" | cut -d' ' -f1) == "$expected" ]] || { echo "Unexpected Words client digest" >&2; exit 1; }
 mkdir -p "$out"
-jar="$out/words-offline-0.3.25.jar"
+jar="$out/words-offline-0.3.26.jar"
 cp="$client:$android:$coroutines"
 flags=(-language-version 2.2 -jvm-target 11)
 kotlinc "${flags[@]}" -module-name words_offline -cp "$cp" "$here/OfflineWords.kt" -d "$jar"

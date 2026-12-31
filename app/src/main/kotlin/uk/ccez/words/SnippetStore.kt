@@ -88,7 +88,7 @@ internal class SnippetStore(context: Context) {
         // A manually created offline card already owns its schedule.
         if (standalone) local.put(id, (local.optJSONArray(id) ?: JSONArray()).put(mark))
         else {
-            if (preview?.verified == true) {
+            if (preview?.guarded == true) {
                 mark.put("expectedWord", preview.head).put("expectedMeaning", preview.meaning)
             }
             changes.put(mark.put("op", "learn").put("id", id))
@@ -117,7 +117,10 @@ internal class SnippetStore(context: Context) {
             for (i in indexes) {
                 val change = batch.getJSONObject(i)
                 snippets[change.getString("id")]?.let { snippet ->
-                    selectedText(snippet.text, change.range())?.selection(snippet.lang)?.query()?.let(lookup::invalidate)
+                    val expected = Definition(change.getString("expectedWord"), change.getString("expectedMeaning"), "cache")
+                    selectedText(snippet.text, change.range())?.selection(snippet.lang)?.query()?.let {
+                        lookup.invalidate(it, expected)
+                    }
                 }
                 changes.remove(i)
             }

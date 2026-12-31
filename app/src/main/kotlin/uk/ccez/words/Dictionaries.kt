@@ -16,6 +16,11 @@ import kotlinx.coroutines.sync.withLock
 internal fun dictionaryFile(lang: String) = if (lang == "zh") "cedict.txt.gz" else "$lang.tsv.gz"
 
 private const val MAX_BYTES = 64L * 1024 * 1024
+
+// The verified Turkish release contains over 2.56 million rows. Keep the
+// smaller row cap for user imports and the same byte cap for every source.
+internal fun dictionaryFits(bytes: Long, lines: Int, verified: Boolean) =
+    bytes <= 256L * 1024 * 1024 && lines <= if (verified) 3_000_000 else 2_500_000
 internal data class DictionarySource(val file: String, val bytes: Long, val sha256: String) {
     fun valid(lang: String) = languageCode(lang) == lang && file == dictionaryFile(lang) &&
         bytes in 1..MAX_BYTES && sha256.matches(Regex("[0-9a-f]{64}"))
@@ -56,7 +61,7 @@ internal fun installDictionary(root: File, lang: String, input: InputStream, sou
                 if (count < 0) break
                 bytes += count
                 for (i in 0 until count) if (buffer[i] == 10.toByte()) lines++
-                check(bytes <= 256L * 1024 * 1024 && lines <= 2_500_000)
+                check(dictionaryFits(bytes, lines, source != null))
             }
         }
         check(WordsClock.install(stage.path, lang, file.path))

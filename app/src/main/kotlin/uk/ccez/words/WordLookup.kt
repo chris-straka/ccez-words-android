@@ -1,6 +1,9 @@
 package uk.ccez.words
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.Uri
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.net.HttpURLConnection
@@ -9,6 +12,13 @@ import java.net.URL
 import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -71,6 +81,8 @@ internal fun SentenceSelection.query(): LookupQuery? {
 
 internal data class Definition(val head: String, val meaning: String, val source: String) {
     val verified get() = source == "ai" || source == "cache"
+    // A validated direct reply can veto a changed save while awaiting import.
+    val guarded get() = verified || source == "direct"
 }
 
 internal fun <T> request(url: String, body: String? = null, read: (InputStream) -> T): T {
@@ -88,7 +100,8 @@ internal fun <T> request(url: String, body: String? = null, read: (InputStream) 
             http.setFixedLengthStreamingMode(bytes.size)
             http.outputStream.use { it.write(bytes) }
         }
-        check(http.responseCode == 200)
+        val code = http.responseCode
+        if (code != 200) throw LookupHttpError(code)
         return http.inputStream.use(read)
     } finally { http.disconnect() }
 }
@@ -105,7 +118,8 @@ internal fun InputStream.readJson(): JSONObject {
     return JSONObject(data.toString("UTF-8"))
 }
 
-internal class WordLookup private constructor(app: Context) {
+internal class WordLookup private constructor(private val app: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settings = app.getSharedPreferences("lookups", 0)
     private val answers = app.getSharedPreferences("definitions", 0)
     val packs = Dictionaries(app)
@@ -114,22 +128,47 @@ internal class WordLookup private constructor(app: Context) {
     val manual get() = settings.getString("manual", "").orEmpty()
     private fun origin() = wordsOrigin(manual) ?: wordsOrigin(settings.getString("linked", null))
 
+    val changes = MutableSharedFlow<ReadingChange>(extraBufferCapacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val requests = ReadingRequests(::read, ::write) { change ->
+        changes.tryEmit(change)
+        scope.launch {
+            app.contentResolver.notifyChange(Uri.parse("content://uk.ccez.words.lookup/reading"), null, 0)
+        }
+    }
+
+    private fun applyOrigin() {
+        val next = origin()
+        if (next != server.value) {
+            requests.reset()
+            server.value = next
+            refresh()
+        }
+    }
+
     fun discover(url: String?) {
         val valid = wordsOrigin(url) ?: return
         settings.edit().putString("linked", valid).apply()
-        server.value = origin()
+        applyOrigin()
     }
 
     fun configure(url: String, enabled: Boolean) {
         require(url.isBlank() || wordsOrigin(url) != null)
         settings.edit().putString("manual", wordsOrigin(url)).putBoolean("ai", enabled).apply()
+        val changed = online.value != enabled
         online.value = enabled
-        server.value = origin()
+        if (changed) requests.reset()
+        applyOrigin()
+        if (changed) refresh()
     }
 
     // The keys are opaque hashes. Only the resolved head and gloss are kept,
     // never the example, question, status or schedule.
-    @Synchronized private fun remember(key: String, answer: Definition) {
+    private fun write(key: String, answer: Definition?) {
+        if (answer == null) {
+            answers.edit().remove(key).apply()
+            return
+        }
         val rows = answers.all
         val edit = answers.edit()
         if (rows.size >= 512) {
@@ -138,42 +177,105 @@ internal class WordLookup private constructor(app: Context) {
         edit.putString(key, "${System.currentTimeMillis()}\n${answer.head}\n${answer.meaning}").apply()
     }
 
-    val invalidated = MutableStateFlow(0)
-    fun invalidate(query: LookupQuery) {
-        answers.edit().remove(query.cacheKey).apply()
-        invalidated.value++
-    }
-
-    fun cached(query: LookupQuery): Definition? {
-        val row = answers.getString(query.cacheKey, null)?.split('\n', limit = 3) ?: return null
+    private fun read(key: String): Definition? {
+        val row = answers.getString(key, null)?.split('\n', limit = 3) ?: return null
         return if (row.size == 3) Definition(row[1], row[2], "cache") else null
     }
 
-    fun resolve(query: LookupQuery): Definition? {
-        val origin = server.value ?: return null
-        if (!online.value) return null
-        val client = WordsClient { path, body -> request(origin + path, body.toString()) { it.readJson() } }
-        val reading = client.preview(query)
-        val head = reading.word
-        val meaning = reading.meaning
-        if (head.length !in 1..128 || meaning.length !in 1..200 || (head + meaning).any(Char::isISOControl)) return null
-        return Definition(head, meaning, "ai").also { remember(query.cacheKey, it) }
+    fun invalidate(query: LookupQuery, expected: Definition? = null) = requests.invalidate(query.cacheKey, expected)
+    fun start(query: LookupQuery) = requests.start(query.cacheKey)
+    fun finish(token: ReadingToken, answer: Definition?) = requests.finish(token, answer)
+    fun cached(query: LookupQuery): Definition? = read(query.cacheKey)
+
+    // A cache miss is intentionally terminal here. Neither a 404 from an
+    // older server nor a reconnect is permission to start an inference.
+    fun revalidate(query: LookupQuery): Definition? {
+        val token = requests.refresh(query.cacheKey) ?: return cached(query)
+        val answer = try {
+            val origin = server.value
+            if (origin == null || !online.value) null
+            else {
+                val hit = request(origin + WordsClient.PATH + "/cached", query.request().toString()) { it.readJson() }
+                Definition(hit.getString("word"), hit.getString("meaning"), "cache")
+            }
+        } catch (_: Exception) { null }
+        return finish(token, answer) ?: cached(query)
+    }
+
+    fun resolve(query: LookupQuery, allowFallback: Boolean = false, active: () -> Boolean = { true }): Definition? {
+        val token = start(query)
+        val origin = server.value
+        if (origin == null || !online.value) return finish(token, null)
+        val answer = try {
+            val client = WordsClient { path, body -> request(origin + path, body.toString()) { it.readJson() } }
+            val reading = client.preview(query)
+            Definition(reading.word, reading.meaning, "ai")
+        } catch (e: Exception) {
+            if (allowFallback && foreground && active() && canTryFallback(e) && requests.current(token) && online.value) {
+                try { FallbackProvider.afterFailure(app, query) } catch (_: Exception) { null }
+            } else null
+        }
+        return finish(token, answer)
+    }
+
+    @Volatile private var foreground = false
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+
+    fun resume() {
+        foreground = true
+        refresh()
+        val manager = app.getSystemService(ConnectivityManager::class.java) ?: return
+        if (networkCallback != null) return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var current = manager.activeNetwork
+            override fun onLost(network: Network) {
+                if (current == network) current = null
+            }
+            override fun onAvailable(network: Network) {
+                if (network != current) {
+                    current = network
+                    refresh()
+                }
+            }
+        }
+        runCatching { manager.registerDefaultNetworkCallback(callback) }.onSuccess { networkCallback = callback }
+    }
+
+    fun pause() {
+        foreground = false
+        val callback = networkCallback ?: return
+        networkCallback = null
+        try {
+            app.getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+        } catch (_: IllegalArgumentException) { /* Already unregistered. */ }
+    }
+
+    // Only currently visible selections listen. No timer or history scan.
+    fun refresh() {
+        if (!foreground) return
+        refreshes.tryEmit(Unit)
+        FallbackProvider.sync(app)
     }
 
     // Local entries render immediately, even if the server times out. Debounce
     // a second tap that extends the original selection into a phrase.
-    fun preview(query: LookupQuery, fallback: Definition?, translate: Boolean) = flow {
+    fun preview(query: LookupQuery, fallback: Definition?, translate: Boolean, allowFallback: Boolean = false) = flow {
         val hit = cached(query)
         if (hit != null) {
             emit(hit)
+            if (translate && online.value && server.value != null) {
+                revalidate(query)?.takeIf { it != hit }?.let { emit(it) }
+            }
             return@flow
         }
         val local = fallback ?: packs.definition(query)
         if (local != null) emit(local)
         if (translate && online.value && server.value != null) {
             kotlinx.coroutines.delay(350)
+            if (allowFallback && !foreground) return@flow
+            val owner = currentCoroutineContext()
             try {
-                (cached(query) ?: resolve(query))?.let { emit(it) }
+                (cached(query) ?: resolve(query, allowFallback) { owner.isActive })?.let { emit(it) }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { /* Keep any offline answer. */ }
         }

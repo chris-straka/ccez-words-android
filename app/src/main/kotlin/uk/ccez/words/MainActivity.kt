@@ -84,10 +84,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         syncing = lifecycleScope.launch { while (true) { delay(30_000); model.sync() } }
-        observer = model.store.observe { model.refresh() }
+        model.store.lookups.resume()
+        observer = model.store.observe {
+            model.store.lookups.refresh()
+            model.refresh()
+        }
         model.refresh()
     }
     override fun onPause() {
+        model.store.lookups.pause()
         syncing?.cancel()
         observer?.let { contentResolver.unregisterContentObserver(it) }
         observer = null

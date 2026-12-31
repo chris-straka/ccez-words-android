@@ -10,8 +10,8 @@ android {
         applicationId = "uk.ccez.words"
         minSdk = 28
         targetSdk = 37
-        versionCode = 34
-        versionName = "0.3.25"
+        versionCode = 35
+        versionName = "0.3.26"
     }
     buildFeatures {
         compose = true
@@ -37,7 +37,7 @@ android {
 }
 
 dependencies {
-    implementation("uk.ccez:words-client:0.3.0")
+    implementation("uk.ccez:words-client:0.3.1")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")

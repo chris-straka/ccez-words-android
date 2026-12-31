@@ -238,13 +238,13 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
                 if (query == null) selection.english else query.translation.orEmpty(), selection = true) {
                 putBoolean("known", known)
                 putInt("start", query?.start ?: selection.span.first)
-                if (preview?.verified == true) {
+                if (preview?.guarded == true) {
                     putString("expectedWord", preview.head)
                     putString("expectedMeaning", preview.meaning)
                 }
             }
         } catch (e: PreviewChanged) {
-            selection.query()?.let(lookups::invalidate)
+            if (preview?.verified == true) selection.query()?.let { lookups.invalidate(it, preview) }
             throw e
         }
     }

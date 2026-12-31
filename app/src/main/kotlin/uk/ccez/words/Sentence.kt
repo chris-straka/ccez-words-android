@@ -15,6 +15,9 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private fun promptStyle(length: Int): TextStyle {
     val size = when {
@@ -77,7 +80,6 @@ internal data class Preview(val answer: Definition?, val pending: Boolean = fals
     val lookup = model.store.lookups
     val server by lookup.server.collectAsState()
     val online by lookup.online.collectAsState()
-    val invalidated by lookup.invalidated.collectAsState()
     val query = remember(selected) { selected.query() }
     val local = remember(selected, saved, model.cards) {
         // A matching spelling elsewhere can supply an offline gloss, never a
@@ -86,22 +88,54 @@ internal data class Preview(val answer: Definition?, val pending: Boolean = fals
             Definition(selected.term, it, "deck")
         }
     }
-    if (query == null || (local != null && (selected.focus || saved?.line == selected.source.line))) {
-        return Preview(local)
-    }
+    val exact = local != null && (selected.focus || saved?.line == selected.source.line)
+    // Updating the example's translation underneath an open selection is
+    // a cache refresh, not another user gesture.
+    val tapped = remember(selected.source.id, selected.source.line, selected.span) { query.takeUnless { exact } }
+    if (query == null || exact) return Preview(local)
     val packState by lookup.packs.states.collectAsState()
     val pack = packState[query.lang]
-    var preview by remember(query, local, invalidated) { mutableStateOf(Preview(local, true)) }
-    LaunchedEffect(query, local, online, server, invalidated) {
-        preview = Preview(local, true)
-        lookup.preview(query, local, online).collect { preview = Preview(it, !it.verified && online && server != null) }
+    val deck by rememberUpdatedState(local)
+    var preview by remember(query) { mutableStateOf(Preview(local, true)) }
+    LaunchedEffect(query) {
+        val key = query.cacheKey
+        // Only the tap can start paid work. A correction, resume, linked
+        // edit, or reconnect can only read already resolved server answers.
+        launch {
+            lookup.refreshes.collect {
+                withContext(Dispatchers.IO) { lookup.revalidate(query) }
+            }
+        }
+        launch {
+            lookup.changes.collect { event ->
+                if (event.key != key) return@collect
+                val latest = withContext(Dispatchers.IO) {
+                    lookup.cached(query) ?: deck ?: lookup.packs.definition(query)
+                }
+                preview = Preview(latest)
+                if (event.invalidated) withContext(Dispatchers.IO) { lookup.revalidate(query) }
+            }
+        }
+        val explicit = query == tapped
+        lookup.preview(query, local, online && explicit, allowFallback = true).collect { answer ->
+            // A buffered response can arrive after a correction notification.
+            val current = lookup.cached(query)
+            val displayed = when {
+                current != null && answer.head == current.head && answer.meaning == current.meaning -> answer
+                current != null -> current
+                answer.verified -> deck
+                else -> answer
+            }
+            preview = Preview(displayed, displayed?.verified != true && online && explicit && server != null)
+        }
         preview = preview.copy(pending = false)
+        if (!explicit) withContext(Dispatchers.IO) { lookup.revalidate(query) }
     }
     // A first dictionary download can finish while a selection is open.
     // Re-read just the offline pack, without sending another preview.
     LaunchedEffect(query, pack) {
         if (pack == PackStatus.READY && preview.answer == null) {
-            val entry = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lookup.packs.definition(query) }
+            val entry = withContext(Dispatchers.IO) { lookup.packs.definition(query) }
             if (preview.answer == null) preview = preview.copy(answer = entry)
         }
     }
@@ -118,8 +152,13 @@ internal data class Preview(val answer: Definition?, val pending: Boolean = fals
     val meaning = preview.answer?.meaning
     var menu by remember { mutableStateOf(false) }
     var chat by remember { mutableStateOf(false) }
-    val invalidated by model.store.lookups.invalidated.collectAsState()
-    var adding by remember(invalidated) { mutableStateOf(false) }
+    var adding by remember { mutableStateOf(false) }
+    if (adding) LaunchedEffect(selected) {
+        val key = selected.query()?.cacheKey
+        model.store.lookups.changes.collect { event ->
+            if (event.invalidated && event.key == key) adding = false
+        }
+    }
     val requester = remember { BringIntoViewRequester() }
     val buzz = feedback()
     BackHandler(onBack = clear)
@@ -169,6 +208,8 @@ internal data class Preview(val answer: Definition?, val pending: Boolean = fals
                 }
                 val origin = when (preview.answer?.source) {
                     "ai" -> "In context"
+                    "direct" -> "AI preview"
+                    "local" -> "Local model"
                     "cache" -> "In context · saved offline"
                     "dictionary" -> "Offline dictionary"
                     "deck" -> "From your deck"
