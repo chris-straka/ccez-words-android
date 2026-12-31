@@ -16,14 +16,14 @@ class SelectionProofTest {
 
     @Test fun signsTheOriginalExactOccurrenceAndOnlyRestoresCurrentReceipts() {
         val keys = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair()
-        var signed: ByteArray? = null
+        lateinit var signed: ByteArray
         val proof = SelectionProof.issue(q, content, now) { bytes ->
             signed = Signature.getInstance("SHA256withECDSA").run {
                 initSign(keys.private)
                 update(bytes)
                 sign()
             }
-            signed!!
+            signed
         }
         val json = proof.request()
         assertEquals(q, Selection.parse(json))
@@ -35,11 +35,11 @@ class SelectionProofTest {
         assertEquals(SelectionPrompt.VERSION, inner.getString("version"))
         assertEquals(q, Selection.parse(inner))
         assertEquals(content, inner.getString("content"))
-        assertEquals(signed!!.hex(), direct.getString("signature"))
+        assertEquals(signed.hex(), direct.getString("signature"))
         assertTrue(Signature.getInstance("SHA256withECDSA").run {
             initVerify(keys.public)
             update(payload.toByteArray())
-            verify(signed!!)
+            verify(signed)
         })
         val stored = json.toString().toByteArray()
         val restored = SelectionProof.restore(stored, now + 1000)

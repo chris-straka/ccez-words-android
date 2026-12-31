@@ -18,7 +18,6 @@ internal fun Schedule.answeredAt(): Long {
 }
 
 private fun Card.record(): JSONObject {
-    fun Schedule.side(at: Long) = JSONObject().put("due", due).put("good", good).put("easy", easy).put("at", at).put("fsrs", fsrs)
     return JSONObject().put("id", id).put("lang", lang).put("target", target)
         .put("saved", saved).put("word", word).put("meaning", meaning).put("known", known)
         .put("line", line).put("translation", translation).put("form", form)

@@ -126,7 +126,7 @@ internal fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 private fun JSONObject.schedule() = Schedule(getLong("due"), getInt("good"), getInt("easy"),
     getLong("at"), optString("fsrs"))
 
-private fun Schedule.side() = JSONObject().put("due", due).put("at", at).put("good", good)
+internal fun Schedule.side(at: Long = this.at) = JSONObject().put("due", due).put("at", at).put("good", good)
     .put("easy", easy).put("fsrs", fsrs)
 
 private fun JSONObject.patch() = JSONObject().put("sid", getLong("sid")).put("meaning", getString("meaning"))

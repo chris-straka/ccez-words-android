@@ -72,6 +72,13 @@ internal enum class Swipe(val grade: Grade?) {
     LEFT(Grade.AGAIN), RIGHT(Grade.EASY), VERTICAL(Grade.GOOD), BACK(null)
 }
 
+// A swipe and a button press confirm the same durable grade, never a failed write.
+private fun Study.submitGrade(session: Session, grade: Grade, buzz: (Touch) -> Unit) {
+    finish(session, grade != Grade.AGAIN, grade) {
+        buzz(if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE)
+    }
+}
+
 private val Grade.tint get() = when (this) {
     Grade.AGAIN -> Honey
     Grade.GOOD -> Rose
@@ -151,8 +158,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
                             buzz(Touch.TICK)
                             model.previous(s)
                         } else action?.grade?.let { grade ->
-                            buzz(if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE)
-                            model.finish(s, grade != Grade.AGAIN, grade)
+                            model.submitGrade(s, grade, buzz)
                         }
                         break
                     }
@@ -283,6 +289,7 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
 
 @Composable private fun Grades(s: Session, schedule: Schedule, preview: Grade?) {
     val model = LocalStudy.current
+    val buzz = feedback()
     val options = remember(schedule) { schedule.intervals(System.currentTimeMillis()) }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Grade.entries.forEach { grade ->
@@ -296,8 +303,8 @@ internal fun Session.swipe(dx: Float, dy: Float, threshold: Float): Swipe? {
             Column(Modifier.weight(1f).fillMaxHeight().clip(shape)
                 .background(if (pending) grade.tint else grade.tint.copy(.12f))
                 .then(if (previous) Modifier.border(2.dp, grade.tint, shape) else Modifier)
-                .press(touch = if (grade == Grade.AGAIN) Touch.SELECT else Touch.DONE, enabled = !model.busy) {
-                    model.finish(s, grade != Grade.AGAIN, grade)
+                .press(touch = Touch.SILENT, enabled = !model.busy) {
+                    model.submitGrade(s, grade, buzz)
                 }, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Glyph(icon, label, 17)

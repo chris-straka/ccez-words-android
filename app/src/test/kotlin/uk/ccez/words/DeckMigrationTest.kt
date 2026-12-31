@@ -2,6 +2,7 @@ package uk.ccez.words
 
 import android.content.Context
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -100,7 +101,10 @@ class DeckMigrationTest {
                 deck
             }))
             assertTrue(store.loadLinked().single().known)
-            assertThrows(Exception::class.java) {
+            assertThrows(IllegalStateException::class.java) {
+                linked.sync(first, api { path, _ -> assertEquals("/words", path); "<html>Sign in</html>" })
+            }
+            assertThrows(JSONException::class.java) {
                 linked.sync(first, api { path, _ -> if (path == "/words") "" else "[{}]" })
             }
             assertTrue(store.loadLinked().single().known)

@@ -93,8 +93,11 @@ import kotlinx.coroutines.*
     val enabled = !model.busy && draft.isNotBlank()
     fun save() {
         if (enabled) {
-            buzz(Touch.DONE)
-            model.change({ editMeanings(card, listOf(Meaning(draft))) }, close)
+            val meaning = Meaning(draft)
+            model.change({ editMeanings(card, listOf(meaning)) }) {
+                buzz(Touch.DONE)
+                close()
+            }
         }
     }
     BackHandler { if (!model.busy) close() }
@@ -190,7 +193,11 @@ private val meaningSaver = androidx.compose.runtime.saveable.listSaver<List<Mean
                     if (rows.size < 9) TextButton(onClick = {
                         buzz(Touch.TICK)
                         rows += Meaning()
-                        scope.launch { withFrameNanos { }; scroll.animateScrollTo(scroll.maxValue) }
+                        scope.launch {
+                            withFrameNanos { }
+                            if (model.motion) scroll.animateScrollTo(scroll.maxValue)
+                            else scroll.scrollTo(scroll.maxValue)
+                        }
                     }) { Text("Add meaning") }
                     if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     else if (!card.local && (card.groupKey == null || card.companionId != null) && card.target == "en" && rows.size < 9)
@@ -203,10 +210,13 @@ private val meaningSaver = androidx.compose.runtime.saveable.listSaver<List<Mean
                 else -> notice
             }
             if (info.isNotBlank()) Text(info, color = Honey, modifier = Modifier.padding(bottom = 6.dp))
-            Action("Save ${rows.size} cards", enabled = ready, touch = Touch.DONE) {
+            Action("Save ${rows.size} cards", enabled = ready, touch = Touch.SILENT) {
                 val draft = rows
                 saving = true
-                model.change({ editMeanings(card, draft) }, close)
+                model.change({ editMeanings(card, draft) }) {
+                    buzz(Touch.DONE)
+                    close()
+                }
             }
         }
     }

@@ -180,7 +180,10 @@ fun dueLabel(due: Long, now: Long): String {
                     save(lang, word, meaning, line, translated, card, start = start)
                     if (savedSpan != null && word == seed?.term) snippets.mark(savedSpan.first, savedSpan.second, true)
                 }
-            }, close)
+            }) {
+                buzz(Touch.DONE)
+                close()
+            }
         }
     }
     Dialog(onDismissRequest = close) {
@@ -196,7 +199,7 @@ fun dueLabel(due: Long, now: Long): String {
                 OutlinedTextField(value, { if (it.length <= 1500) set(it) }, modifier.fillMaxWidth(),
                     label = { Text(title) }, shape = RoundedCornerShape(16.dp), singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = if (last) ImeAction.Done else ImeAction.Next),
-                    keyboardActions = KeyboardActions(onDone = { buzz(Touch.DONE); save() }))
+                    keyboardActions = KeyboardActions(onDone = { save() }))
             }
             Field(language(model.lang), word, modifier = if (linked || (from == null && seed == null)) Modifier.focusRequester(first) else Modifier) { word = it }
             LaunchedEffect(Unit) { first.requestFocus() }
@@ -204,7 +207,7 @@ fun dueLabel(due: Long, now: Long): String {
             Field("Example", line) { line = it }
             Field("Example translation", translated, true) { translated = it }
             Spacer(Modifier.height(5.dp))
-            Action("Save", enabled = ready, touch = Touch.DONE) { save() }
+            Action("Save", enabled = ready, touch = Touch.SILENT) { save() }
         }
     }
     if (confirm && card != null) AlertDialog(onDismissRequest = { confirm = false },

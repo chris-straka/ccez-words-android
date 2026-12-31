@@ -145,7 +145,14 @@ class SharedDeckTest {
             response.toString()
         }) { _, _ -> false }
         assertEquals(2, transport.groups().single().cards().size)
-        response.put(row)
+        val second = example().json
+        response.put(second)
+        assertThrows(IllegalArgumentException::class.java) { transport.groups() }
+        second.put("key", "fr:second")
+        // Even distinct groups cannot reuse another meaning's stable ID.
+        assertThrows(IllegalArgumentException::class.java) { transport.groups() }
+        response.remove(1)
+        row.getJSONArray("cards").getJSONObject(0).put("sid", 0)
         assertThrows(IllegalArgumentException::class.java) { transport.groups() }
     }
 }

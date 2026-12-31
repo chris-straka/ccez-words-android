@@ -314,7 +314,7 @@ class Study(app: Application) : AndroidViewModel(app) {
         if (active(s) && s.correcting) sessions[s.mode] = s.resume()
     }
 
-    fun finish(s: Session, right: Boolean, grade: Grade? = null) {
+    fun finish(s: Session, right: Boolean, grade: Grade? = null, onGraded: () -> Unit = {}) {
         if (!active(s)) return
         val card = s.current?.card ?: return
         if (s.mode.scheduled != (grade != null)) return
@@ -342,6 +342,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                         if (it.id == card.id) it.updated(back, result.after.schedule(back), result.after.reviewed, grade) else it
                     }
                     sessions[s.mode] = s.graded(result)
+                    onGraded()
                     updateDay()
                     rebuild(s.mode, pin = s.correcting)
                     if (card.local || card.groupKey != null || card.schedule(back).isNew) sync()

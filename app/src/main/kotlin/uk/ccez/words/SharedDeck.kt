@@ -56,9 +56,7 @@ internal class SharedDeck(private val app: Context, private val store: DeckStore
     }
 
     private fun remote(origin: String) = DeckTransport({ path, body ->
-        request(origin + path, body) { stream ->
-            if (path == "/words") "" else stream.deckText()
-        }
+        request(origin + path, body) { stream -> stream.deckText() }
     }) { query, expected ->
         FallbackProvider.confirm(app, origin, query, expected)
     }
