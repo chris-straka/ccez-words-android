@@ -130,18 +130,34 @@ private fun Snippet.caption(linked: Boolean): String {
             BasicText(body, style = TextStyle(color = Ink, fontSize = 21.sp, lineHeight = 32.sp))
         }
         if (selection != null) {
+            val occurrence = remember(extract, snippet.lang) { extract?.selection(snippet.lang) }
+            val preview = occurrence?.let { selectionPreview(it, null) }
+            var chat by remember(selection) { mutableStateOf(false) }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(extract?.term ?: "Select a shorter phrase", Modifier.weight(1f), maxLines = 2,
-                    overflow = TextOverflow.Ellipsis, color = Rose, fontSize = 18.sp, fontWeight = Heavy)
+                if (preview?.pending == true) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = Rose, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(preview?.answer?.meaning ?: when {
+                    occurrence == null -> "Select a shorter phrase"
+                    preview?.pending == true -> ""
+                    else -> "No translation"
+                }, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    color = Rose, fontSize = 18.sp, fontWeight = Heavy)
+                if (model.canAsk && occurrence != null) {
+                    Tool(Mark.CHAT, "Ask about ${occurrence.term}", Rose) { chat = true }
+                    SelectionChat(occurrence, preview?.answer?.meaning, chat, Rose) { chat = false }
+                }
                 Tool(Mark.CROSS, "Clear selection") { selected = null }
             }
             val saved = selection in snippet.marks
-            Action(if (saved) "Saved" else "Add to learning", enabled = !saved && extract != null && !model.busy) {
+            val canLearn = extract != null && (!model.store.canSync || occurrence?.query() != null)
+            Action(if (saved) "Saved" else "Add to learning", enabled = !saved && canLearn && !model.busy) {
                 if (!model.store.canSync) local = true
-                else model.change({ snippets.mark(snippet.id, selection, false) }) { selected = null }
+                else model.change({ snippets.mark(snippet.id, selection, false, preview?.answer) }) { selected = null }
             }
             if (local && extract != null) {
-                Editor(null, seed = extract, savedSpan = snippet.id to selection) { local = false; selected = null }
+                Editor(null, seed = extract, savedSpan = snippet.id to selection, preview = preview?.answer) { local = false; selected = null }
             }
         }
     }

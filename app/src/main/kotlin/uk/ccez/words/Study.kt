@@ -98,8 +98,6 @@ class Study(app: Application) : AndroidViewModel(app) {
         private set
     var canSelect by mutableStateOf(false)
         private set
-    var canLookup by mutableStateOf(false)
-        private set
     var canAct by mutableStateOf(false)
         private set
     var canAsk by mutableStateOf(false)
@@ -191,6 +189,7 @@ class Study(app: Application) : AndroidViewModel(app) {
                     // The database is the outbox. A failed call is retried on
                     // foreground, the next change or the next visible tick.
                     val changed = withContext(Dispatchers.IO) { runCatching { store.sync() }.getOrDefault(false) }
+                    if (store.snippets.takeConflict()) error = "Meaning changed. Select the word again."
                     if (changed) {
                         while (busy) kotlinx.coroutines.delay(100)
                         refresh()
@@ -216,7 +215,6 @@ class Study(app: Application) : AndroidViewModel(app) {
                 canAsk = other.isSuccess && store.canAsk
                 canLearn = other.isSuccess && store.canLearn
                 canSelect = other.isSuccess && store.canSelect
-                canLookup = other.isSuccess && store.canLookup
                 if (other.isFailure) error = "Linked cards unavailable"
                 passages = snippets
                 cards = annotated
@@ -371,6 +369,11 @@ class Study(app: Application) : AndroidViewModel(app) {
                 close()
                 busy = false
                 refresh()
+            } catch (_: DeckStore.Queued) {
+                close()
+                error = "Saved for sync"
+            } catch (_: DeckStore.PreviewChanged) {
+                error = "Meaning changed. Check the new translation."
             } catch (_: DeckStore.AlreadySaved) {
                 error = "Already in your deck"
             } catch (_: DeckStore.Changed) {

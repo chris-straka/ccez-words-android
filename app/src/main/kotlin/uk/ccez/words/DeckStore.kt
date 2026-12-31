@@ -20,9 +20,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
-private const val SOURCE = "uk.ccez.words.source"
+internal const val SOURCE = "uk.ccez.words.source"
 // Public fingerprint of the optional companion that owns linked cards.
-private const val SIGNER = "ab1fc83b71bc0740ca41d31f65e35675ee38ff9550b45e8c2ecd1b423e229d57"
+internal const val SIGNER = "ab1fc83b71bc0740ca41d31f65e35675ee38ff9550b45e8c2ecd1b423e229d57"
 private val source = Uri.parse("content://$SOURCE/v1")
 
 /** Local cards stay in this database. Linked cards have exactly one owner and one schedule. */
@@ -113,8 +113,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         private set
     var canSelect = false
         private set
-    var canLookup = false
-        private set
+    internal val lookups = WordLookup.get(app)
 
     fun observe(onChange: () -> Unit): ContentObserver? {
         if (!runCatching { linked() }.getOrDefault(false)) return null
@@ -130,17 +129,6 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         return requestText("v1.ask", question, "answer", Bundle().apply {
             putString("lesson", lesson)
             putStringArrayList("history", ArrayList(history.takeLast(8)))
-        })
-    }
-
-    internal suspend fun lookup(selection: SentenceSelection, translate: Boolean): String? {
-        if (!canLookup || !selection.lookupAllowed || !linked()) return null
-        return requestText("v1.lookup", selection.source.lang, "meaning", Bundle().apply {
-            putString("line", selection.source.line)
-            putString("translation", selection.english)
-            putInt("start", selection.span.first)
-            putInt("end", selection.span.last + 1)
-            putBoolean("translate", translate)
         })
     }
 
@@ -239,11 +227,25 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
 
     class AlreadySaved : Exception()
 
-    internal fun learn(selection: SentenceSelection, known: Boolean = false) {
+    class Queued : Exception()
+    class PreviewChanged : Exception()
+
+    internal fun learn(selection: SentenceSelection, known: Boolean = false, preview: Definition? = null) {
         check(canSelect && selection.canSend)
-        sendLearning(selection.source.lang, selection.term, selection.source.line, selection.english) {
-            putBoolean("known", known)
-            putInt("start", selection.span.first)
+        try {
+            val query = selection.query()
+            sendLearning(selection.source.lang, selection.term, query?.sentence ?: selection.source.line,
+                if (query == null) selection.english else query.translation.orEmpty(), selection = true) {
+                putBoolean("known", known)
+                putInt("start", query?.start ?: selection.span.first)
+                if (preview?.verified == true) {
+                    putString("expectedWord", preview.head)
+                    putString("expectedMeaning", preview.meaning)
+                }
+            }
+        } catch (e: PreviewChanged) {
+            selection.query()?.let(lookups::invalidate)
+            throw e
         }
     }
 
@@ -253,7 +255,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         sendLearning(lang, term, term, "") { putString("meaning", gloss) }
     }
 
-    private fun sendLearning(lang: String, term: String, line: String, english: String, details: Bundle.() -> Unit) {
+    private fun sendLearning(lang: String, term: String, line: String, english: String, selection: Boolean = false, details: Bundle.() -> Unit) {
         check(linked())
         val response = app.contentResolver.call(source, "v1.learn", term, Bundle().apply {
             putString("lang", lang)
@@ -262,6 +264,11 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             details()
         })
         if (response?.getBoolean("existing") == true) throw AlreadySaved()
+        if (response?.getBoolean("conflict") == true) throw PreviewChanged()
+        if (response?.getBoolean("queued") == true) {
+            if (selection) throw Queued()
+            return
+        }
         check(response?.getBoolean("saved") == true)
     }
 
@@ -270,7 +277,6 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
         canAsk = false
         canLearn = false
         canSelect = false
-        canLookup = false
         if (!linked()) return@buildList
         checkNotNull(app.contentResolver.query(source.buildUpon().appendQueryParameter("known", "1").build(), null, null, null, null)).use { c ->
             canSync = c.extras.getBoolean("sync")
@@ -278,7 +284,7 @@ class DeckStore(private val app: Context) : SQLiteOpenHelper(app, "cards.db", nu
             canAsk = c.extras.getBoolean("ask")
             canLearn = c.extras.getBoolean("learn")
             canSelect = canLearn && c.extras.getBoolean("selection")
-            canLookup = c.extras.getBoolean("lookup")
+            lookups.discover(c.extras.getString("wordsServer"))
             fun text(name: String) = c.getString(c.getColumnIndexOrThrow(name)).orEmpty()
             fun time(name: String) = c.getLong(c.getColumnIndexOrThrow(name))
             fun number(name: String) = time(name).toInt()

@@ -8,13 +8,13 @@ class SnippetsTest {
         val text = "Le bus arrive. 🚲 Le bus repart."
         val words = snippetTokens(text, "fr")
         val selection = selectRange(words[3], words[4])!!
-        assertEquals(Extract("Le bus", "🚲 Le bus repart."), selectedText(text, selection))
+        assertEquals(Extract("Le bus", "🚲 Le bus repart.", 3), selectedText(text, selection))
         assertNull(selectedText(text, words.first().first..words.last().last))
         assertNull(selectedText(text, 15..15))
     }
     @Test fun noSpacesRequired() {
         val text = "在学校。"
         val words = snippetTokens(text, "zh")
-        assertEquals(Extract("学校", text), selectedText(text, selectRange(words[2], words[1])!!))
+        assertEquals(Extract("学校", text, 1), selectedText(text, selectRange(words[2], words[1])!!))
     }
 }

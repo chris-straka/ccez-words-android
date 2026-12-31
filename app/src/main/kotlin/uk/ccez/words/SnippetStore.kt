@@ -7,7 +7,10 @@ import java.util.UUID
 
 internal data class Snippet(val id: String, val lang: String, val text: String, val saved: Long,
                             val marks: Set<IntRange>, val pending: Boolean)
-internal data class Extract(val term: String, val sentence: String)
+internal data class Extract(val term: String, val sentence: String, val start: Int) {
+    fun selection(lang: String) = SentenceSelection(
+        Card("", lang, "", "", sentence.ifBlank { term }), start until start + term.length)
+}
 
 internal fun snippetTokens(text: String, lang: String): List<IntRange> =
     (if (lang == "ja" || lang == "zh") Regex("""[\p{L}\p{N}]\p{M}*""") else wordTokens)
@@ -15,12 +18,27 @@ internal fun snippetTokens(text: String, lang: String): List<IntRange> =
 
 internal fun selectedText(text: String, span: IntRange): Extract? {
     val value = WordsClock.selection(text, span.first, span.last + 1)
-    return if (value.isEmpty()) null else Extract(value.substringBefore('\n'), value.substringAfter('\n', ""))
+    if (value.isEmpty()) return null
+    val (term, offset, sentence) = value.split('\n', limit = 3)
+    return Extract(term, sentence, offset.toInt())
+}
+
+internal fun guardedMarks(batch: JSONArray, rejected: JSONArray): List<Int> {
+    val indexes = List(rejected.length()) { rejected.getInt(it) }.distinct().sortedDescending()
+    if (indexes.any { i ->
+        i !in 0 until batch.length() || batch.getJSONObject(i).let {
+            it.getString("op") != "learn" || !it.has("expectedWord") || !it.has("expectedMeaning")
+        }
+    }) return emptyList()
+    return indexes
 }
 
 // Store the last acknowledged snapshot and pending operations together.
 // Display pending operations over that snapshot, including during an exchange.
 internal class SnippetStore(context: Context) {
+    private val lookup = WordLookup.get(context)
+    private var changedMeaning = false
+    @Synchronized fun takeConflict() = changedMeaning.also { changedMeaning = false }
     private val prefs = context.getSharedPreferences("snippets", Context.MODE_PRIVATE)
     private var cursor = prefs.getLong("cursor", 0)
     private val rows = JSONObject(prefs.getString("rows", "{}")!!)
@@ -65,11 +83,16 @@ internal class SnippetStore(context: Context) {
         return id
     }
 
-    @Synchronized fun mark(id: String, span: IntRange, standalone: Boolean) {
+    @Synchronized fun mark(id: String, span: IntRange, standalone: Boolean, preview: Definition? = null) {
         val mark = JSONObject().put("start", span.first).put("end", span.last + 1)
         // A manually created offline card already owns its schedule.
         if (standalone) local.put(id, (local.optJSONArray(id) ?: JSONArray()).put(mark))
-        else changes.put(mark.put("op", "learn").put("id", id))
+        else {
+            if (preview?.verified == true) {
+                mark.put("expectedWord", preview.head).put("expectedMeaning", preview.meaning)
+            }
+            changes.put(mark.put("op", "learn").put("id", id))
+        }
         persist()
     }
 
@@ -84,6 +107,24 @@ internal class SnippetStore(context: Context) {
         return JSONObject().put("since", cursor).put("changes", batch)
     }
     @Synchronized fun merge(request: JSONObject, response: JSONObject): Boolean {
+        // A rejected batch committed nothing. Drop only the incompatible
+        // guarded learns. Never replay them as unguarded saves.
+        response.optJSONArray("rejected")?.let { rejected ->
+            val batch = request.getJSONArray("changes")
+            val indexes = guardedMarks(batch, rejected)
+            if (indexes.isEmpty()) return false
+            val snippets = list().associateBy { it.id }
+            for (i in indexes) {
+                val change = batch.getJSONObject(i)
+                snippets[change.getString("id")]?.let { snippet ->
+                    selectedText(snippet.text, change.range())?.selection(snippet.lang)?.query()?.let(lookup::invalidate)
+                }
+                changes.remove(i)
+            }
+            changedMeaning = true
+            persist()
+            return true
+        }
         val next = response.getLong("cursor")
         val sent = request.getJSONArray("changes").length()
         val items = response.getJSONArray("items")

@@ -10,7 +10,7 @@ internal data class SentenceSelection(val source: Card, val span: IntRange) {
         term.none { it in "【】" || it.isISOControl() }
     val lookupAllowed = term.length <= 120 && term.any(Char::isLetter) &&
         source.line.length <= 8000 && english.length <= 8000 && term.none { it in "【】|" }
-    private val focus = !source.id.startsWith("quiz:") && source.focusRange() == span
+    val focus = !source.id.startsWith("quiz:") && source.focusRange() == span
 
     // A saved answer belongs to the whole focus. Never attribute an idiom's
     // translation to one of its words or choose between homographs by recency.

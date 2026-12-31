@@ -10,8 +10,8 @@ android {
         applicationId = "uk.ccez.words"
         minSdk = 28
         targetSdk = 37
-        versionCode = 33
-        versionName = "0.3.24"
+        versionCode = 34
+        versionName = "0.3.25"
     }
     buildFeatures {
         compose = true
@@ -37,6 +37,7 @@ android {
 }
 
 dependencies {
+    implementation("uk.ccez:words-client:0.3.0")
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
@@ -46,6 +47,7 @@ dependencies {
     implementation("androidx.compose.foundation:foundation")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")
 }
 
 // The same Words scheduler runs on the device and under the JVM test runner.

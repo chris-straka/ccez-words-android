@@ -102,6 +102,11 @@ class MainActivity : ComponentActivity() {
     var add by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
     val savedPages = key(model.lang) { rememberSaveableStateHolder() }
+    val lookup = model.store.lookups
+    val server by lookup.server.collectAsState()
+    LaunchedEffect(model.lang, server, model.loading) {
+        if (!model.loading) lookup.packs.prepare(model.lang, server)
+    }
     val snack = remember { SnackbarHostState() }
     val message = model.error
     LaunchedEffect(message) {
@@ -218,6 +223,8 @@ class MainActivity : ComponentActivity() {
                 Toggle("Read aloud with headphones", model.autoplay) { model.autoplay = it }
                 Toggle("Haptics", model.haptics) { model.haptics = it }
                 Toggle("Animations", model.motion) { model.motion = it }
+                HorizontalDivider()
+                LookupOptions(model)
             }
         })
 }

@@ -15,10 +15,6 @@ import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private fun promptStyle(length: Int): TextStyle {
     val size = when {
@@ -74,39 +70,63 @@ private fun promptStyle(length: Int): TextStyle {
     }
 }
 
+internal data class Preview(val answer: Definition?, val pending: Boolean = false)
+
+@Composable internal fun selectionPreview(selected: SentenceSelection, saved: Card?): Preview {
+    val model = LocalStudy.current
+    val lookup = model.store.lookups
+    val server by lookup.server.collectAsState()
+    val online by lookup.online.collectAsState()
+    val invalidated by lookup.invalidated.collectAsState()
+    val query = remember(selected) { selected.query() }
+    val local = remember(selected, saved, model.cards) {
+        // A matching spelling elsewhere can supply an offline gloss, never a
+        // different card to grade or mark known.
+        selected.meaning(saved ?: selected.savedCard(model.cards))?.let {
+            Definition(selected.term, it, "deck")
+        }
+    }
+    if (query == null || (local != null && (selected.focus || saved?.line == selected.source.line))) {
+        return Preview(local)
+    }
+    val packState by lookup.packs.states.collectAsState()
+    val pack = packState[query.lang]
+    var preview by remember(query, local, invalidated) { mutableStateOf(Preview(local, true)) }
+    LaunchedEffect(query, local, online, server, invalidated) {
+        preview = Preview(local, true)
+        lookup.preview(query, local, online).collect { preview = Preview(it, !it.verified && online && server != null) }
+        preview = preview.copy(pending = false)
+    }
+    // A first dictionary download can finish while a selection is open.
+    // Re-read just the offline pack, without sending another preview.
+    LaunchedEffect(query, pack) {
+        if (pack == PackStatus.READY && preview.answer == null) {
+            val entry = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { lookup.packs.definition(query) }
+            if (preview.answer == null) preview = preview.copy(answer = entry)
+        }
+    }
+    return preview
+}
+
 @Composable private fun SelectionRow(selected: SentenceSelection, tint: Color, clear: () -> Unit) {
     val model = LocalStudy.current
     val saved = remember(selected, model.cards, model.canLearn) {
         selected.savedCard(model.cards, linked = model.canLearn)
     }
     val canAdd = if (model.canLearn) model.canSelect && selected.canSend else selected.canSave
-    val local = remember(selected, saved) { selected.meaning(saved) }
-    val lookup = model.canLookup && selected.lookupAllowed
-    var meaning by remember(local) { mutableStateOf(local) }
-    var loading by remember { mutableStateOf(local == null && lookup) }
-    val scope = rememberCoroutineScope()
+    val preview = selectionPreview(selected, saved)
+    val meaning = preview.answer?.meaning
     var menu by remember { mutableStateOf(false) }
     var chat by remember { mutableStateOf(false) }
-    var adding by remember { mutableStateOf(false) }
+    val invalidated by model.store.lookups.invalidated.collectAsState()
+    var adding by remember(invalidated) { mutableStateOf(false) }
     val requester = remember { BringIntoViewRequester() }
     val buzz = feedback()
     BackHandler(onBack = clear)
-    suspend fun fetch(translate: Boolean) {
-        loading = true
-        val answer = try {
-            withContext(Dispatchers.IO) { model.store.lookup(selected, translate) }
-        } catch (e: CancellationException) { throw e }
-        catch (_: Exception) { null }
-        if (answer != null) meaning = answer
-        else if (translate) model.error = "Translation unavailable"
-        loading = false
-    }
-    LaunchedEffect(lookup, local) {
-        if (lookup && local == null) fetch(translate = false) else loading = false
-    }
     LaunchedEffect(meaning) { requester.bringIntoView() }
 
     fun changeStatus(known: Boolean) {
+        val shown = preview.answer
         val linked = model.canLearn
         val draft = selected.draft(meaning)
         if (!linked && saved == null && draft.meaning.isBlank()) {
@@ -115,7 +135,7 @@ private fun promptStyle(length: Int): TextStyle {
         }
         model.change({
             if (saved != null) toggleKnown(saved)
-            else if (linked) learn(selected, known)
+            else if (linked) learn(selected, known, shown)
             else save(draft.lang, draft.word, draft.meaning, draft.line, draft.translation, null, known, draft.focusStart)
         }) {
             buzz(Touch.DONE)
@@ -129,8 +149,11 @@ private fun promptStyle(length: Int): TextStyle {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .press("Options for ${selected.term}", Touch.TICK) { menu = true }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (loading) CircularProgressIndicator(Modifier.size(18.dp), color = tint, strokeWidth = 2.dp)
-                else Text(meaning ?: "No translation", Modifier.weight(1f, fill = false),
+                if (preview.pending) {
+                    CircularProgressIndicator(Modifier.size(16.dp), color = tint, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                if (!preview.pending || meaning != null) Text(meaning ?: "No translation", Modifier.weight(1f, fill = false),
                     color = if (meaning == null) Muted else tint, fontSize = 19.sp, lineHeight = 24.sp, fontWeight = Heavy)
                 Spacer(Modifier.width(6.dp))
                 Glyph(Mark.DOWN, Muted, 16)
@@ -144,6 +167,15 @@ private fun promptStyle(length: Int): TextStyle {
                             action()
                         })
                 }
+                val origin = when (preview.answer?.source) {
+                    "ai" -> "In context"
+                    "cache" -> "In context · saved offline"
+                    "dictionary" -> "Offline dictionary"
+                    "deck" -> "From your deck"
+                    else -> null
+                }
+                if (origin != null) Text(origin, Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = Muted, fontSize = 13.sp)
                 if (saved != null) {
                     Item(if (saved.known) "Known" else "Learning", Mark.CHECK, false) {}
                     if (saved.local || model.canAct) {
@@ -155,9 +187,6 @@ private fun promptStyle(length: Int): TextStyle {
                     if (!model.canLearn || model.canSelect) {
                         Item("Mark known", Mark.CHECK, canAdd && (model.canSelect || meaning != null)) { changeStatus(true) }
                     }
-                    if (lookup) Item("Translate in context", Mark.REVERSE, !loading) {
-                        scope.launch { fetch(translate = true) }
-                    }
                     if (meaning != null) Item("Edit before saving", Mark.WRITE, canAdd) { adding = true }
                 }
             }
@@ -166,5 +195,5 @@ private fun promptStyle(length: Int): TextStyle {
         Tool(Mark.CROSS, "Clear selection", act = clear)
     }
     if (model.canAsk) SelectionChat(selected, meaning, chat, tint) { chat = false }
-    if (adding) Editor(null, selected.draft(meaning), selection = selected) { adding = false }
+    if (adding) Editor(null, selected.draft(meaning), selection = selected, preview = preview.answer) { adding = false }
 }

@@ -6,6 +6,8 @@ internal object WordsClock {
     init { System.loadLibrary("words_scheduler") }
 
     external fun selection(text: String, start: Int, end: Int): String
+    external fun install(root: String, lang: String, source: String): Boolean
+    external fun definition(root: String, lang: String, term: String, translation: String): String
     private external fun step(state: String, at: Long, due: Long, now: Long, grade: String): String
 
     fun intervals(s: Schedule, now: Long): List<Long> =

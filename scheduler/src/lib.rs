@@ -58,11 +58,88 @@ impl Clock {
 #[cfg(feature = "jni")]
 mod android {
     use super::*;
+    use ccez_lang_core::{Words, lexicon, sense};
     use jni::{
         JNIEnv,
         objects::{JObject, JString},
-        sys::jstring,
+        sys::{jboolean, jstring},
     };
+
+    // Untrusted filenames never become pack paths. Kotlin validates the source
+    // and uses a staging directory before replacing a working dictionary.
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_uk_ccez_words_WordsClock_install(
+        mut env: JNIEnv,
+        _: JObject,
+        root: JString,
+        lang: JString,
+        source: JString,
+    ) -> jboolean {
+        let result = (|| -> jni::errors::Result<_> {
+            let root: String = env.get_string(&root)?.into();
+            let lang: String = env.get_string(&lang)?.into();
+            let source: String = env.get_string(&source)?.into();
+            Ok((2..=3).contains(&lang.len())
+                && lang.bytes().all(|c| c.is_ascii_lowercase())
+                && Words::new(root)
+                    .install(&lang, std::path::Path::new(&source))
+                    .is_ok())
+        })();
+        result.unwrap_or(false) as jboolean
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "system" fn Java_uk_ccez_words_WordsClock_definition(
+        mut env: JNIEnv,
+        _: JObject,
+        root: JString,
+        lang: JString,
+        term: JString,
+        translation: JString,
+    ) -> jstring {
+        let result = (|| -> jni::errors::Result<_> {
+            let root: String = env.get_string(&root)?.into();
+            let lang: String = env.get_string(&lang)?.into();
+            let term: String = env.get_string(&term)?.into();
+            let translation: String = env.get_string(&translation)?.into();
+            let words = Words::new(root);
+            let answer = words.lookup(&lang, &term, None).and_then(|entry| {
+                // A form entry starts with a grammar note, e.g. "inflection of
+                // dénoncer: …". Read the lemma's actual English senses instead.
+                let head = entry.lemma.clone().unwrap_or_else(|| entry.word.clone());
+                let entry = entry
+                    .lemma
+                    .as_ref()
+                    .and_then(|lemma| words.lookup(&lang, lemma, None))
+                    .unwrap_or(entry);
+                let glosses: Vec<_> = entry
+                    .senses
+                    .into_iter()
+                    .flat_map(|s| s.meanings)
+                    .map(|mut meaning| {
+                        // Initial usage labels also hide the whole gloss from
+                        // sense::likely, which ignores parenthesized notes.
+                        if let Some((_, text)) =
+                            meaning.strip_prefix('(').and_then(|s| s.split_once(") "))
+                        {
+                            meaning = text.trim().to_owned();
+                        }
+                        meaning
+                    })
+                    .filter(|m| {
+                        !m.is_empty()
+                            && !m.starts_with("inflection of ")
+                            && lexicon::only_points_at(m).is_none()
+                    })
+                    .collect();
+                let index = sense::likely(&glosses, &translation).unwrap_or(0);
+                let gloss = glosses.get(index)?;
+                Some(format!("{head}\n{gloss}"))
+            });
+            Ok(env.new_string(answer.unwrap_or_default())?.into_raw())
+        })();
+        result.unwrap_or(std::ptr::null_mut())
+    }
 
     // Selection offsets from Android are UTF-16 code units, as on the wire.
     #[unsafe(no_mangle)]
@@ -81,7 +158,11 @@ mod android {
                         .as_ref()
                         .and_then(|c| c["sentence"].as_str())
                         .unwrap_or("");
-                    format!("{term}\n{sentence}")
+                    let at = context
+                        .as_ref()
+                        .and_then(|c| c["start"].as_u64())
+                        .unwrap_or(0);
+                    format!("{term}\n{at}\n{sentence}")
                 })
                 .unwrap_or_default();
             Ok(env.new_string(data)?.into_raw())

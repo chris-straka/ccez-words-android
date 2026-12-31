@@ -1,6 +1,6 @@
 # Words for Android
 
-Words is an offline vocabulary trainer. Use **Today** for vocabulary review. **Reverse**, **Grammar** and **Library** each have their own tab.
+Words is a vocabulary trainer with offline review. Use **Today** for vocabulary review. **Reverse**, **Grammar** and **Library** each have their own tab.
 
 ## Start a deck
 
@@ -12,7 +12,7 @@ You can save a word more than once. Give each meaning a short sentence so you ca
 
 In **Library → Snippets**, choose **+** to save up to 8,000 characters in one language. You can also share plain text to Words from another Android app. Check the language and save the draft. Saving a passage on its own creates no review cards.
 
-Tap one word or tap both ends of a phrase, then choose **Add to learning**. Without a linked companion, enter the English meaning in the prefilled card. A compatible signed companion syncs passages and highlights with your paired devices and sends selections to your vocabulary service for learning. Only the selected expression and its sentence are used for card generation. Deleting a passage keeps saved cards.
+Tap one word or both ends of a phrase to see the meaning. Choose **Add to learning** to save it. Without a linked companion, check or enter the English meaning in the prefilled card. A compatible signed companion syncs passages and highlights with your paired devices and sends selections to your vocabulary service for learning. Only the selected expression and its sentence are used for card generation. Deleting a passage keeps saved cards.
 
 ## Review
 
@@ -28,9 +28,9 @@ In **Today**, when the two languages differ and a saved sentence contains the wo
 
 Words matches the saved meaning to the English sentence on your device. If the wording differs or several places match, Today shows the translation with the short meaning underneath. Reverse starts with the short meaning in that case and shows both sentences after reveal. Cards without a usable example use the word and meaning. A linked example with several equivalent labels shows one short answer when the translation cannot be highlighted. Editing keeps the full set.
 
-Tap a word in a revealed example to see its meaning. Tap another word to extend the selection to a phrase. Tap inside the phrase to narrow it again. The full highlighted expression uses the answer on the card. Individual words use your saved vocabulary and, with a compatible companion, its offline dictionaries and cached translations.
+Tap a word in a revealed example to see its meaning. Tap another word to extend the selection to a phrase. Tap inside the phrase to narrow it again. The full highlighted expression uses the answer on the card. For other selections, Words checks the exact example in its cache, then shows any available answer from your deck or the offline dictionary while it checks the meaning in context. Extending or narrowing a selection starts a separate lookup.
 
-Use the chat bubble beside the meaning to ask about the selection in this sentence. Tap the meaning for **Add to learning**, **Mark known** or **Return to learning**. With a current linked companion, a save sends Words the selected spelling, its position and the displayed sentence. Words determines the entry and meaning even when the offline preview is missing. Editing a translation keeps the tap position. If you change the example, the word must occur exactly once in the new text. You can also choose **Translate in context** before saving. Without a companion, enter a missing meaning yourself.
+Use the chat bubble beside the meaning to ask about the selection in this sentence. Tap the meaning for **Add to learning**, **Mark known** or **Return to learning**. With a current linked companion, a save sends Words the selected spelling, its position and the displayed sentence. Words determines the entry and meaning even when the offline preview is missing. Editing a translation keeps the tap position. If you change the example, the word must occur exactly once in the new text. A linked save checks any contextual answer you saw against the current reading. If the meaning has changed, check the new answer before saving again. A linked companion can queue a save while offline. Without a companion, enter a missing meaning yourself.
 
 The buttons show when the word will return. A new card starts with two minutes for Again, ten minutes for Good and sixteen days for Easy. Later intervals follow the shared FSRS schedule, including offline. Reverse keeps its own history. A correction replaces the previous grade.
 
@@ -48,6 +48,14 @@ After reveal or in Library, open **Chat** to ask about that meaning. Chat opens 
 
 Quiz questions have their own review dates. A miss returns in ten minutes. A correct answer returns in one day, then at increasing intervals. Quiz responses leave vocabulary grades unchanged. Settings controls reading aloud, haptics, animations and grammar round length.
 
+## Word lookups
+
+Open **Settings** from Today. A compatible signed companion supplies the Words server address. Words remembers that address even if you remove the companion. You can also enter your own HTTPS server address and choose **Save server**. A manual address takes priority. Turn off **AI on word taps** to use only cached meanings, your deck and dictionaries for previews.
+
+Words downloads just the active language’s dictionary when available. It checks the size and SHA-256 digest before installation. In Settings, **Update** checks for a new copy. A failed update keeps the installed one. **Remove** stops automatic downloads for that language until you choose **Download** or **Import**.
+
+For offline use without a server, choose your language and use **Import** to pick its compressed dictionary from a trusted source. Choose a Words-format gzipped TSV (for example `fr.tsv.gz`) or CC-CEDICT (`cedict.txt.gz`) for Chinese. Imported files have no server checksum. A dictionary may give a more general meaning than the one in the sentence. The meaning menu identifies its source.
+
 ## Card options
 
 **Read aloud with headphones** is on by default. Today and Review all read the original sentence or word when a card appears. Reverse waits for you to reveal the answer. Words skips automatic speech while music is playing and stops reading if music resumes. Skipped cards stay silent. Turn this off in Settings to keep playback manual.
@@ -64,9 +72,9 @@ With a compatible companion, **Suggest meanings** can draft extra English meanin
 
 ## Privacy and storage
 
-Selecting text runs an on-device lookup. **Translate in context** sends the sentence with the selection marked to the companion’s AI service. Asking a question about a selection also shares the available translation, meaning, question and up to four prior exchanges for that selection. Saving a linked selection sends the selected word, its position, the example and any English translation through the companion to the Words service for AI interpretation. These actions can use paid credits.
+With **AI on word taps** enabled and a Words server configured, selecting a word or phrase may use paid AI credits. Words sends the language, selected text, its UTF-16 position, the example and any available English translation to the server for a contextual preview. Snippets send only the selected sentence. The client stores a bounded cache of successful readings keyed by a hash of the exact input. A preview leaves vocabulary and review dates unchanged. Asking a question about a selection also shares the available translation, meaning, question and up to four prior exchanges for that selection. Saving a linked selection sends the selected word, its position, the example and any English translation through the companion to the Words service for AI interpretation. These actions can use paid credits.
 
-Words requires no account or internet permission. Local cards and review dates live on the device. Uninstalling clears them. Words uses the Android speech engine when reading aloud. The app requests a voice that works offline.
+Words requires no account. It uses the internet for contextual previews and dictionary downloads. Trusted signed readers can request offline lookups, explicitly request contextual previews, or prepare a language’s dictionary. The signed linked companion can also open an installed dictionary read-only. The lookup interface offers no access to cards or schedules. Local cards and review dates live on the device. Uninstalling clears them. Words uses the Android speech engine when reading aloud. The app requests a voice that works offline.
 
 An optional signed companion can provide linked cards on the same device. Words verifies its signing certificate before reading the deck or submitting grades. Linked cards and their schedules belong to the companion. Translation edits, known status and split cards are saved there too. With a compatible companion, **Add to learning** saves a selected word and its sentence there. When the signed companion supports deck sync, it also mirrors manually created cards, examples, known status and both review schedules to your paired devices. The phone owns card content. Reviews from either device update the appropriate schedule when connected. Without the companion the deck stays on this device.
 
@@ -74,7 +82,7 @@ Requesting suggestions or a picture can send the linked word, meaning, language 
 
 ## Build
 
-Use JDK 21, the Android SDK with Android 37.1 and the supplied Gradle wrapper. The Words scheduler also needs Rust, cargo-ndk, the Android NDK and the Rust Android targets for arm64, armv7, x86 and x86_64. The scheduler in this repository is also used by the service and companion. The native module contains no network client.
+Use JDK 21, the Android SDK with Android 37.1 and the supplied Gradle wrapper. The Words scheduler also needs Rust, cargo-ndk, the Android NDK and the Rust Android targets for arm64, armv7, x86 and x86_64. The scheduler in this repository is also used by the service and companion. The native module packs and reads the offline dictionaries. Network previews use the shared Kotlin Words client. No server address, API key or dictionary download is required at build time.
 
     ./gradlew assembleDebug testDebugUnitTest
 

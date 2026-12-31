@@ -152,10 +152,12 @@ fun dueLabel(due: Long, now: Long): String {
 }
 
 @Composable internal fun Editor(card: Card?, from: Card? = null, seed: Extract? = null,
-                                savedSpan: Pair<String, IntRange>? = null, selection: SentenceSelection? = null, close: () -> Unit) {
+                                savedSpan: Pair<String, IntRange>? = null, selection: SentenceSelection? = null,
+                                preview: Definition? = null, close: () -> Unit) {
     val model = LocalStudy.current
+    val shown = remember { preview }
     var word by rememberSaveable { mutableStateOf(seed?.term ?: (card ?: from)?.word.orEmpty()) }
-    var meaning by rememberSaveable { mutableStateOf((card ?: from)?.meaning.orEmpty()) }
+    var meaning by rememberSaveable { mutableStateOf((card ?: from)?.meaning ?: shown?.meaning.orEmpty()) }
     var line by rememberSaveable { mutableStateOf(seed?.sentence ?: (card ?: from)?.line.orEmpty()) }
     var translated by rememberSaveable { mutableStateOf((card ?: from)?.translation.orEmpty()) }
     var confirm by remember { mutableStateOf(false) }
@@ -168,10 +170,13 @@ fun dueLabel(due: Long, now: Long): String {
     fun save() {
         if (ready) {
             val lang = (card ?: from)?.lang ?: model.lang
-            val start = (card ?: from)?.takeIf { word == it.word && line == it.line }?.focusStart ?: -1
+            val start = seed?.takeIf { it.term == word && it.sentence == line }?.start
+                ?: (card ?: from)?.takeIf { word == it.word && line == it.line }?.focusStart ?: -1
             model.change({
-                if (linked) learn(checkNotNull(occurrence))
-                else {
+                if (linked) {
+                    val edited = checkNotNull(occurrence)
+                    learn(edited, preview = shown?.takeIf { edited.query() == selection?.query() })
+                } else {
                     save(lang, word, meaning, line, translated, card, start = start)
                     if (savedSpan != null && word == seed?.term) snippets.mark(savedSpan.first, savedSpan.second, true)
                 }
