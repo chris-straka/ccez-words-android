@@ -50,7 +50,7 @@ Quiz questions have their own review dates. A miss returns in ten minutes. A cor
 
 ## Word lookups
 
-Open **Settings** from Today. A compatible signed companion supplies the Words server address. Words remembers that address even if you remove the companion. You can also enter your own HTTPS server address and choose **Save server**. A manual address takes priority. Turn off **AI on word taps** to use only cached meanings, your deck and dictionaries for previews.
+Open **Settings** from Today. An authorized computer can supply the HTTPS server address during pairing, before you first open Words. Pairing leaves an existing server address alone. A compatible signed companion can also supply the address. Words remembers that address even if you remove the companion. You can also enter your own HTTPS server address and choose **Save server**. A manual address takes priority. Turn off **AI on word taps** to use only cached meanings, your deck and dictionaries for previews.
 
 Words downloads just the active language’s dictionary when available. It checks the size and SHA-256 digest before installation. In Settings, **Update** checks for a new copy. A failed update keeps the installed one. **Remove** stops automatic downloads for that language until you choose **Download** or **Import**.
 

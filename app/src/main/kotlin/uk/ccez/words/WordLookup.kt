@@ -37,6 +37,11 @@ internal fun wordsOrigin(text: String?): String? {
     }
 }
 
+// Pairing can provision a fresh install. Changing a configured address is an
+// explicit action in Settings, even when the requester is an authorized shell.
+internal fun pairingOrigin(existing: String?, requested: String?): String? =
+    wordsOrigin(requested)?.takeIf { existing == null || it == existing }
+
 internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 internal fun languageCode(tag: String): String? {
     val base = tag.substringBefore('-').substringBefore('_').lowercase()
@@ -146,13 +151,22 @@ internal class WordLookup private constructor(private val app: Context) {
         }
     }
 
-    fun discover(url: String?) {
+    @Synchronized fun discover(url: String?) {
         val valid = wordsOrigin(url) ?: return
         settings.edit().putString("linked", valid).apply()
         applyOrigin()
     }
 
-    fun configure(url: String, enabled: Boolean) {
+    @Synchronized fun pair(url: String?): Boolean {
+        val target = pairingOrigin(server.value, url) ?: return false
+        if (server.value == null) {
+            if (!settings.edit().putString("linked", target).commit()) return false
+            applyOrigin()
+        }
+        return server.value == target
+    }
+
+    @Synchronized fun configure(url: String, enabled: Boolean) {
         require(url.isBlank() || wordsOrigin(url) != null)
         settings.edit().putString("manual", wordsOrigin(url)).putBoolean("ai", enabled).apply()
         val changed = online.value != enabled

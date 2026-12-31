@@ -73,6 +73,16 @@ class WordLookupTest {
         for (invalid in listOf("[0]", "[2]", "[1,4]", "[-1]")) assertTrue(guardedMarks(changes, JSONArray(invalid)).isEmpty())
     }
 
+    @Test fun pairingWorksBeforeFirstLaunchAndPreservesExistingServer() {
+        val server = "https://example.org:8443"
+        assertEquals(server, pairingOrigin(null, "$server/"))
+        assertEquals(server, pairingOrigin(server, server))
+        assertNull(pairingOrigin(server, "https://other.example.org"))
+        assertNull(pairingOrigin(null, "http://example.org"))
+        assertNull(pairingOrigin(null, "https://user@example.org"))
+        assertNull(pairingOrigin(null, null))
+    }
+
     @Test fun serverAndPackPathsStayConstrained() {
         assertEquals("https://example.org:8443", wordsOrigin("https://example.org:8443/"))
         for (url in listOf("http://example.org", "https://user@example.org", "https://example.org/a",

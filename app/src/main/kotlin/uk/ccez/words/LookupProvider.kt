@@ -35,6 +35,10 @@ class LookupProvider : ContentProvider() {
         val pm = app.packageManager
         val uid = Binder.getCallingUid()
         if (method == "v2.publicKey" && uid == 2000) return FallbackProvider.publicKey()
+        if (method == "v2.pair") {
+            if (uid != 2000) throw SecurityException("Pairing requires an authorized shell")
+            return Bundle().apply { putBoolean("paired", WordLookup.get(app).pair(arg)) }
+        }
         val trusted = if (BuildConfig.DEBUG)
             pm.checkSignatures(Process.myUid(), uid) == PackageManager.SIGNATURE_MATCH
         else readers.any { pm.hasSigningCertificate(uid, it, PackageManager.CERT_INPUT_SHA256) }
