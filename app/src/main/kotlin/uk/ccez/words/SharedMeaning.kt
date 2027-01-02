@@ -36,7 +36,7 @@ internal class SharedMeaning(val json: JSONObject) {
             hook = if (example.isNull("hook")) "" else example.getString("hook"), image = image, saved = saved,
             reviewed = forward.getLong("at"), weak = forward.optString("grade") == "AGAIN",
             forward = forward.schedule(), reverse = row.getJSONObject("reverse").schedule(),
-            known = known || row.optBoolean("known"), groupKey = key)
+            known = known || row.optBoolean("known"), groupKey = key, label = example.optString("focus"))
     }
 
     fun cards() = rows.map(::asCard)

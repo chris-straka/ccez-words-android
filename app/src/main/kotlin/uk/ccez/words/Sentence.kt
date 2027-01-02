@@ -149,7 +149,7 @@ internal data class Preview(val answer: Definition?, val pending: Boolean = fals
     }
     val canAdd = if (model.canLearn) model.canSelect && selected.canSend else selected.canSave
     val preview = selectionPreview(selected, saved)
-    val meaning = preview.answer?.meaning
+    val meaning = preview.answer?.shown
     var menu by remember { mutableStateOf(false) }
     var chat by remember { mutableStateOf(false) }
     var adding by remember { mutableStateOf(false) }

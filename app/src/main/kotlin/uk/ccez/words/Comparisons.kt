@@ -111,7 +111,7 @@ internal fun Card.comparisonRows(): List<List<ComparisonRow>> = buildList {
     if (sound != null && spoken.isNotEmpty() && !spoken.equals(word.withoutArticle(lang), ignoreCase = true)) {
         sourceTerm += " ($spoken)"
     }
-    val source = ComparisonRow(word, sourceTerm, meaning.withoutArticle(target), original = true)
+    val source = ComparisonRow(word, sourceTerm, shortAnswer().withoutArticle(target), original = true)
     if (sound != null) add(listOf(source, row(sound.term, sound.meaning)))
     if (trap != null) {
         // The false friend arrives in the opposite language direction.

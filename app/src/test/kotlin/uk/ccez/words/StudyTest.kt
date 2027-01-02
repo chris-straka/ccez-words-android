@@ -251,6 +251,18 @@ class StudyTest {
         assertEquals(local.meaning, local.shortAnswer())
     }
 
+    @Test fun aWordShowsOneMeaningEverywhere() {
+        val card = Card("e", "fr", "écœurer", "to disgust, to sicken, to turn someone's stomach",
+            "Cette odeur m'écœure.", "That smell sickens me.")
+        assertEquals("to disgust", card.shortAnswer())
+        assertEquals("to sicken", card.copy(label = "to sicken").shortAnswer())
+        assertEquals("to disgust", card.copy(label = "to annoy").shortAnswer())
+        assertFalse("to turn" in card.chatLesson())
+        assertEquals("to be (permanently, by nature)", "to be (permanently, by nature); to exist".firstMeaning())
+        assertEquals("however", Definition("doch", "however, though; yet", "dictionary").shown)
+        assertEquals("yes, please", Definition("bitte", "yes, please", "ai").shown)
+    }
+
     @Test fun promptsKeepTheirOwnPhraseAndHighlightOnlyTheTarget() {
         val drop = Card("drop", "fr", "déposer", "to drop off", "déposer un passager", "drop off a passenger")
         val file = drop.copy(id = "file", meaning = "to file", cue = "déposer plainte")

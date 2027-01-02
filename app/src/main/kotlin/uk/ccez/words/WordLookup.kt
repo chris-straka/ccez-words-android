@@ -88,6 +88,7 @@ internal data class Definition(val head: String, val meaning: String, val source
     val verified get() = source == "ai" || source == "cache"
     // A validated direct reply can veto a changed save while awaiting import.
     val guarded get() = verified || source == "direct"
+    val shown get() = if (source == "dictionary") meaning.firstMeaning() else meaning
 }
 
 internal fun <T> request(url: String, body: String? = null, read: (InputStream) -> T): T {

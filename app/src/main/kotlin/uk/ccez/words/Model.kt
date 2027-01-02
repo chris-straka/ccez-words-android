@@ -37,6 +37,8 @@ data class Card(
     val focusStart: Int = -1,
     val groupKey: String? = null, val groupOrigin: String? = null,
     val companionId: String? = null, val companionSaved: Long = 0,
+    // The label that the saved example demonstrates.
+    val label: String = "",
 ) {
     val drawing get() = artState in listOf("Sending", "Making", "Queued", "Tomorrow")
     // A missing bitmap is a download retry. Both kinds of shared ID are already illustrated.
@@ -135,11 +137,24 @@ internal fun Card.exampleCard(): Card? {
 internal fun Card.reviewExample(): Card? =
     exampleCard()?.takeIf { lang != target && it.focusRange() != null }
 
-// Only linked examples use comma-separated labels for a single sense.
+// Linked cards list interchangeable labels for one sense. Show the one that
+// the example uses, as Tube does. Distinct senses have their own cards.
 // Keep the original answer for edits, matching, sync and free-form local cards.
-internal fun Card.shortAnswer(): String =
-    if (local || target != "en" || line.isBlank()) meaning
-    else meaning.substringBefore(',').trim().ifBlank { meaning }
+internal fun Card.shortAnswer(): String = when {
+    local || target != "en" || line.isBlank() -> meaning
+    label.isNotBlank() && label in meaning.split(',').map(String::trim) -> label
+    else -> meaning.firstMeaning()
+}
+
+// Offline dictionaries list several senses. Ignore separators inside brackets.
+internal fun String.firstMeaning(): String {
+    var depth = 0
+    val end = indexOfFirst {
+        when (it) { '(', '[' -> depth++; ')', ']' -> depth-- }
+        depth <= 0 && it in ",;；"
+    }
+    return if (end < 0) this else take(end).trim().ifBlank { this }
+}
 
 // A sentence can be a useful translation even when it can't be a precise reverse prompt.
 internal data class ReviewTranslation(val text: String, val focus: List<IntRange>) {
@@ -190,7 +205,7 @@ val languages = listOf("fr", "de", "es", "it", "pt", "nl", "ja", "ko", "zh", "sv
 internal fun Card.chatLesson() = buildString {
     appendLine("Vocabulary review, no multiple-choice question. Explain this saved sense in context.")
     appendLine("${language(lang)}: ${word.take(160)}")
-    appendLine("${language(target)} meaning: ${meaning.take(560)}")
+    appendLine("${language(target)} meaning: ${shortAnswer().take(560)}")
     openers().forEachIndexed { i, line ->
         val kind = if (i == 0 && soundNote() != null) "similar sound" else "false friend"
         appendLine("Your opening message ${i + 1} ($kind): ${line.take(300)}")

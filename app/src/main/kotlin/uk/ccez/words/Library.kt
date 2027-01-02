@@ -108,7 +108,7 @@ fun dueLabel(due: Long, now: Long): String {
                         }
                         Column(Modifier.weight(1f).padding(end = 8.dp)) {
                             Text(card.word, color = Ink, fontSize = 18.sp, lineHeight = 23.sp, fontWeight = Heavy)
-                            Text(card.meaning, color = Muted, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(card.shortAnswer(), color = Muted, fontSize = 15.sp, lineHeight = 21.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                         Text(if (card.known) "Known" else dueLabel(card.forward.due, model.clock), color = if (!card.known && card.forward.due <= model.clock) Mint else Muted,
                             fontSize = 13.sp, fontWeight = Heavy)
@@ -135,7 +135,7 @@ fun dueLabel(due: Long, now: Long): String {
                 }
                 Heading(card.word)
                 if (editing) EditMeaning(card) { editing = false }
-                else Text(card.meaning, color = Rose, fontSize = 22.sp, fontWeight = Heavy, modifier = Modifier.padding(top = 7.dp))
+                else Text(card.shortAnswer(), color = Rose, fontSize = 22.sp, fontWeight = Heavy, modifier = Modifier.padding(top = 7.dp))
                 PictureStatus(card)
                 if (!editing && card.image != null) Picture(card.image, Modifier.padding(top = 15.dp))
                 Example(card, Rose)

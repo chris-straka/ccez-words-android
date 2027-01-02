@@ -138,7 +138,7 @@ private fun Snippet.caption(linked: Boolean): String {
                     CircularProgressIndicator(Modifier.size(16.dp), color = Rose, strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
                 }
-                Text(preview?.answer?.meaning ?: when {
+                Text(preview?.answer?.shown ?: when {
                     occurrence == null -> "Select a shorter phrase"
                     preview?.pending == true -> ""
                     else -> "No translation"
@@ -146,7 +146,7 @@ private fun Snippet.caption(linked: Boolean): String {
                     color = Rose, fontSize = 18.sp, fontWeight = Heavy)
                 if (model.canAsk && occurrence != null) {
                     Tool(Mark.CHAT, "Ask about ${occurrence.term}", Rose) { chat = true }
-                    SelectionChat(occurrence, preview?.answer?.meaning, chat, Rose) { chat = false }
+                    SelectionChat(occurrence, preview?.answer?.shown, chat, Rose) { chat = false }
                 }
                 Tool(Mark.CROSS, "Clear selection") { selected = null }
             }

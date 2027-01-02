@@ -1,5 +1,7 @@
 package uk.ccez.words
 
+import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -13,7 +15,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.PlatformImeOptions
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,7 +61,7 @@ import kotlinx.coroutines.withContext
     val opening = remember(card) { card.comparisonRows() }
     var selected by remember(opening, open) { mutableStateOf<ComparisonRow?>(null) }
     val title = if (opening.isEmpty()) card.word else card.word.withoutArticle(card.lang)
-    Chat(title, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.meaning else "", connected = connected, comparing = selected != null) { ask ->
+    Chat(title, lesson, open, close, Rose, subtitle = if (opening.isEmpty()) card.shortAnswer() else "", connected = connected, comparing = selected != null) { ask ->
         if (opening.isNotEmpty()) ComparisonsInChat(card, opening, ask, selected) { selected = it }
         if (opening.isEmpty()) card.reviewExample()?.let { example ->
             Message(listOf(example.line, example.translation).filter(String::isNotBlank).joinToString("\n"))
@@ -147,6 +153,9 @@ import kotlinx.coroutines.withContext
         color = if (mine) tint else Ink, fontSize = 16.sp, lineHeight = 23.sp)
 }
 
+// Our keyboard opens already listening in a field that asks for it. Its tick sends.
+private const val LISTEN = "uk.ccez.keys.listen"
+
 @Composable private fun Chat(
     title: String, lesson: String, open: Boolean, close: () -> Unit, tint: Color,
     subtitle: String? = null, connected: Boolean = true, comparing: Boolean = false,
@@ -165,6 +174,13 @@ import kotlinx.coroutines.withContext
         val buzz = feedback()
         val focus = remember { FocusRequester() }
         val scroll = rememberScrollState()
+        val phone = LocalContext.current
+        val view = LocalView.current
+        val keyboard = LocalSoftwareKeyboardController.current
+        val dictates = remember {
+            Settings.Secure.getString(phone.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+                .orEmpty().startsWith("uk.ccez.keys/")
+        }
         fun send(suggestion: String? = null) {
             val text = suggestion ?: draft.trim()
             if (!connected || pending != null || text.isBlank()) return
@@ -223,10 +239,15 @@ import kotlinx.coroutines.withContext
                     focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     cursorColor = tint),
                 placeholder = { Text(if (turns.isEmpty()) "Ask a question" else "Follow-up") },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send, platformImeOptions = PlatformImeOptions(LISTEN)),
                 keyboardActions = KeyboardActions(onSend = { send() }),
                 trailingIcon = {
-                    Box(Modifier.size(48.dp).press("Send", touch = Touch.SILENT,
+                    if (dictates && draft.isBlank() && pending == null) Tool(Mark.MIC, "Dictate", tint) {
+                        focus.requestFocus()
+                        keyboard?.show()
+                        // The keys may be up already. Showing them again changes nothing.
+                        phone.getSystemService(InputMethodManager::class.java)?.sendAppPrivateCommand(view, LISTEN, null)
+                    } else Box(Modifier.size(48.dp).press("Send", touch = Touch.SILENT,
                         enabled = draft.isNotBlank() && pending == null) { send() }, Alignment.Center) {
                         val ready = draft.isNotBlank() && pending == null
                         Box(Modifier.size(34.dp).background(if (ready) tint else Muted.copy(.17f), CircleShape),
